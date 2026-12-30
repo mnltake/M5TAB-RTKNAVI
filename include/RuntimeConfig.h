@@ -146,13 +146,19 @@ inline Report parse(const std::string& input,Settings& output){
    case 18:ok=!v.empty()&&copy(s.BLEKEY_NAME,v);break;
    case 19:ok=address(v)&&copy(s.BLEKEY_ADDRESS,v);break;
    case 20:ok=v=="MANUAL"||v=="GPIO";if(ok)s.WORK_SWITCH_GPIO=v=="GPIO";break;
-   case 21:ok=number(v,49,49,s.WORK_SWITCH_PIN);break; // Ext.Port1 J9 pin 9
-   case 22:ok=boolean(v,s.WORK_SWITCH_ACTIVE_LOW)&&s.WORK_SWITCH_ACTIVE_LOW;break; // fail-off with pull-up
+   case 21:ok=number(v,49,50,s.WORK_SWITCH_PIN);break; // Ext.Port1 J9 pin 9 or 10
+   case 22:ok=boolean(v,s.WORK_SWITCH_ACTIVE_LOW);break;
    case 23:ok=number(v,20,500,s.WORK_SWITCH_DEBOUNCE_MS);break;
   }
   if(!ok)return {Status::Invalid,ln,"invalid value"};
  }
  if(!seen)return {Status::Invalid,0,"no settings"};
+ // Fixed polarity per physical input. If omitted, infer from the pin.
+ // Explicit conflicting settings must not silently invert the work signal.
+ bool expectedLow=s.WORK_SWITCH_PIN==49;
+ if((seen&(uint32_t(1)<<22))&&s.WORK_SWITCH_ACTIVE_LOW!=expectedLow)
+  return {Status::Invalid,0,"work switch pin/polarity mismatch"};
+ s.WORK_SWITCH_ACTIVE_LOW=expectedLow;
  output=s;return {Status::Ready,0,""};
 }
 inline Report readFile(const char* path,Settings& output){

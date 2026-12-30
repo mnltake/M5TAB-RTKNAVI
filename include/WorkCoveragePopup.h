@@ -20,10 +20,10 @@ static void configureSwitch(bool enabled,uint32_t debounce){
  disarm();gpioMode=enabled;debounceMs=debounce;workInput.reset();
 }
 // Polled in the main loop before the GNSS sample, irrespective of UI page.
-static bool serviceSwitch(bool closed,uint32_t now,workprofile::Selection s){
+static bool serviceSwitch(bool down,uint32_t now,workprofile::Selection s){
  if(!gpioMode)return false;
  bool oldArm=armed,oldRec=grid.recording;
- bool changed=workInput.update(closed,now,debounceMs);
+ bool changed=workInput.update(down,now,debounceMs);
  if(armed&&(!grid.ready||grid.needsField||!profileOK(s)||s.machine!=armProfile.machine||s.operation!=armProfile.operation))disarm();
  if(armed&&workInput.active){
   if(!grid.recording&&!grid.start(s))disarm();

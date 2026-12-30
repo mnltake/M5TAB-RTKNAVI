@@ -337,7 +337,8 @@ static void drawDiagnostic(){
 #include "Guidance.h"
 void setup(){
   auto cfg=M5.config();M5.begin(cfg);Serial.begin(115200);
-  M5.Display.setRotation(1);if(M5.Display.width()<M5.Display.height())M5.Display.setRotation(0);M5.Display.fillScreen(TFT_BLACK);M5.Display.setTextSize(2);M5.Display.setTextColor(TFT_WHITE,TFT_BLACK);
+  // Keep the previous landscape selection, rotated 180 degrees (not mirrored).
+  M5.Display.setRotation(3);if(M5.Display.width()<M5.Display.height())M5.Display.setRotation(2);M5.Display.fillScreen(TFT_BLACK);M5.Display.setTextSize(2);M5.Display.setTextColor(TFT_WHITE,TFT_BLACK);
   M5.Display.setCursor(12,20);M5.Display.printf("EVK-X20P RTK LTE-M MONITOR  v0.8.0-dev  /  IDF %s",esp_get_idf_version());
   M5.Display.setBrightness(theme::day.brightness);
   M5.Power.setExtOutput(true);
@@ -361,7 +362,7 @@ void setup(){
   M5.Display.setCursor(12,100);M5.Display.print(rtkcfg::statusName(cr.status));
   bool gpioSwitch=rtkcfg::loaded()&&rtkcfg::data.WORK_SWITCH_GPIO;
   coverpopup::configureSwitch(gpioSwitch,rtkcfg::data.WORK_SWITCH_DEBOUNCE_MS);
-  if(gpioSwitch){pinMode(rtkcfg::data.WORK_SWITCH_PIN,INPUT_PULLUP);Serial.println("[WORKSW] Ext.Port1 GPIO49 active LOW");}
+  if(gpioSwitch){pinMode(rtkcfg::data.WORK_SWITCH_PIN,INPUT_PULLUP);Serial.printf("[WORKSW] Ext.Port1 GPIO%d active %s (DOWN = %s)\n",rtkcfg::data.WORK_SWITCH_PIN,rtkcfg::data.WORK_SWITCH_ACTIVE_LOW?"LOW":"HIGH",rtkcfg::data.WORK_SWITCH_ACTIVE_LOW?"CLOSED":"OPEN");}
   else Serial.println("[WORKSW] MANUAL");
   usb_host_config_t hc={};hc.skip_phy_setup=false;hc.intr_flags=ESP_INTR_FLAG_LEVEL1;
   esp_err_t e=usb_host_install(&hc);
@@ -407,7 +408,7 @@ void loop(){
     physicalKey(event.key);
   }
   if(coverpopup::gpioMode){
-    bool changed=coverpopup::serviceSwitch(digitalRead(rtkcfg::data.WORK_SWITCH_PIN)==LOW,millis(),gnav::selected);
+    bool changed=coverpopup::serviceSwitch(worksw::isDown(digitalRead(rtkcfg::data.WORK_SWITCH_PIN)==HIGH,rtkcfg::data.WORK_SWITCH_ACTIVE_LOW),millis(),gnav::selected);
     if(changed){gnav::controlsDirty=true;Serial.printf("[WORKSW] %s armed=%d recording=%d\n",coverpopup::workInput.active?"ON":"OFF",int(coverpopup::armed),int(coverpopup::grid.recording));}
   }
   static uint32_t next=0;
