@@ -359,6 +359,10 @@ void setup(){
     rtkcfg::historyReady()?"READY":"NOT CONFIGURED",
     rtkcfg::rainReady()?"READY":"NOT CONFIGURED");
   M5.Display.setCursor(12,100);M5.Display.print(rtkcfg::statusName(cr.status));
+  bool gpioSwitch=rtkcfg::loaded()&&rtkcfg::data.WORK_SWITCH_GPIO;
+  coverpopup::configureSwitch(gpioSwitch,rtkcfg::data.WORK_SWITCH_DEBOUNCE_MS);
+  if(gpioSwitch){pinMode(rtkcfg::data.WORK_SWITCH_PIN,INPUT_PULLUP);Serial.println("[WORKSW] Ext.Port1 GPIO49 active LOW");}
+  else Serial.println("[WORKSW] MANUAL");
   usb_host_config_t hc={};hc.skip_phy_setup=false;hc.intr_flags=ESP_INTR_FLAG_LEVEL1;
   esp_err_t e=usb_host_install(&hc);
   if(e!=ESP_OK){setLink(esp_err_to_name(e));blekey::begin();draw();return;}
@@ -401,6 +405,10 @@ void loop(){
   if(blekey::poll(event)){
     Serial.printf("[KEY] %s\n",blekey::label(event.key));
     physicalKey(event.key);
+  }
+  if(coverpopup::gpioMode){
+    bool changed=coverpopup::serviceSwitch(digitalRead(rtkcfg::data.WORK_SWITCH_PIN)==LOW,millis(),gnav::selected);
+    if(changed){gnav::controlsDirty=true;Serial.printf("[WORKSW] %s armed=%d recording=%d\n",coverpopup::workInput.active?"ON":"OFF",int(coverpopup::armed),int(coverpopup::grid.recording));}
   }
   static uint32_t next=0;
   if(millis()-next>=200){next=millis();draw();}

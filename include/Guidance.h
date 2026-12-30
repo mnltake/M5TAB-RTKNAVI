@@ -161,7 +161,7 @@ static void keyAction(int key){
   if(key==2){confirmKeyA=confirmNew=confirmLoad=false;openRain();return;}
   if(key==3){
     if(fieldpopup::show){fieldpopup::close();meterDirty=true;}
-    else {coverpopup::grid.pause();coverpopup::grid.needsField=true;auto v=live(millis());confirmKeyA=confirmNew=confirmLoad=false;fieldpopup::start(v.usable,v.fix,v.pos.lat,v.pos.lon,selected);}
+    else {coverpopup::disarm();coverpopup::grid.needsField=true;auto v=live(millis());confirmKeyA=confirmNew=confirmLoad=false;fieldpopup::start(v.usable,v.fix,v.pos.lat,v.pos.lon,selected);}
     return;
   }
   if(key!=7)confirmKeyA=false;
@@ -230,6 +230,7 @@ static void touch(){
   if(profilepopup::show){
     auto a=profilepopup::touch(t.x,t.y);
     if(a==profilepopup::Action::Apply){
+      if(coverpopup::gpioMode&&(selected.machine!=profilepopup::pending.machine||selected.operation!=profilepopup::pending.operation))coverpopup::disarm();
       selected=profilepopup::pending;applyWidth();
       bool ok=saveProfile();say(ok?"Work profile saved. Default width applied.":"Work profile active, but flash save failed.");
       profilepopup::close();initialized=false;meterDirty=true;
@@ -297,7 +298,7 @@ static void controls(bool fixed,bool usable){
   drawButton(2,1,"WIDTH +1cm");
   drawButton(3,1,"WIDTH +10cm");
   char dir[24];snprintf(dir,sizeof(dir),"%s %s",direction.mode(),lineAB.reverse?"B -> A":"A -> B");drawButton(4,1,dir);
-  drawButton(5,1,coverpopup::grid.recording?"MAP (REC)":"WORK MAP");
+  drawButton(5,1,coverpopup::grid.recording?"MAP (REC)":coverpopup::armed?"MAP (ARM)":"WORK MAP");
 }
 static void drawKeypad(bool usable){
   using namespace dash;

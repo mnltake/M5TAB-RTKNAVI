@@ -243,5 +243,29 @@ int main(){
  tap(1000,510);assert(coverpopup::grid.worked>0);
  tap(1000,510);assert(!coverpopup::grid.worked);
  tap(1000,650);assert(!coverpopup::show);
+ // Automatic switch arming must never start from contact alone.
+ coverpopup::configureSwitch(true,100);
+ now+=200;coverpopup::serviceSwitch(true,now,gnav::selected);
+ now+=100;coverpopup::serviceSwitch(true,now,gnav::selected);
+ assert(!coverpopup::armed&&!coverpopup::grid.recording);
+ tap(1160,630);assert(coverpopup::show);
+ tap(1000,450);assert(coverpopup::armed&&!coverpopup::grid.recording);
+ coverpopup::serviceSwitch(true,now,gnav::selected);assert(coverpopup::grid.recording);
+ tap(1000,650);assert(!coverpopup::show&&coverpopup::armed);
+ now+=200;fix(35.00002,136.90002,false,3.6);coverpopup::serviceSwitch(true,now,gnav::selected);draw();
+ now+=200;fix(35.000022,136.90002,false,3.6);coverpopup::serviceSwitch(true,now,gnav::selected);draw();
+ assert(coverpopup::grid.worked>0);
+ auto worked=coverpopup::grid.worked;
+ coverpopup::serviceSwitch(false,now+1,gnav::selected);assert(coverpopup::armed&&!coverpopup::grid.recording);
+ now+=200;fix(35.000024,136.90002,false,3.6);draw();assert(coverpopup::grid.worked==worked);
+ coverpopup::serviceSwitch(true,now,gnav::selected);assert(!coverpopup::grid.recording);
+ coverpopup::serviceSwitch(true,now+100,gnav::selected);assert(coverpopup::grid.recording);
+ tap(1160,630);tap(1000,450);assert(!coverpopup::armed&&!coverpopup::grid.recording);
+ coverpopup::serviceSwitch(true,now+110,gnav::selected);assert(!coverpopup::grid.recording);
+ tap(1000,650);
+ // New SHP request always disarms, even if the switch is closed.
+ coverpopup::toggleRecord(gnav::selected);assert(coverpopup::armed);
+ key(3);assert(!coverpopup::armed&&!coverpopup::grid.recording);
+ tap(640,465);
  draw();puts("Mock dashboard/guidance: Tab cycle, direct Day/Night, modal preservation, existing controls PASS");
 }

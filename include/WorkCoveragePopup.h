@@ -1,5 +1,6 @@
 #pragma once
 #include "WorkCoverage.h"
+#include "WorkSwitch.h"
 // Main/UI task only. Separate full-screen view; existing Tab cycle unchanged.
 namespace coverpopup {
 static coverage::Grid grid;
@@ -7,6 +8,37 @@ static bool show=false,dirty=true,confirmClear=false;
 static uint32_t lastDraw=0,clearAt=0;
 static M5Canvas canvas(&M5.Display);
 static bool sprite=false;
+static bool gpioMode=false,armed=false;
+static uint32_t debounceMs=100;
+static worksw::Debounce workInput;
+static workprofile::Selection armProfile{};
+static bool profileOK(workprofile::Selection s){
+ return workprofile::valid(s)&&(!grid.profileSet||(grid.profile.machine==s.machine&&grid.profile.operation==s.operation));
+}
+static void disarm(){armed=false;grid.pause();dirty=true;}
+static void configureSwitch(bool enabled,uint32_t debounce){
+ disarm();gpioMode=enabled;debounceMs=debounce;workInput.reset();
+}
+// Polled in the main loop before the GNSS sample, irrespective of UI page.
+static bool serviceSwitch(bool closed,uint32_t now,workprofile::Selection s){
+ if(!gpioMode)return false;
+ bool oldArm=armed,oldRec=grid.recording;
+ bool changed=workInput.update(closed,now,debounceMs);
+ if(armed&&(!grid.ready||grid.needsField||!profileOK(s)||s.machine!=armProfile.machine||s.operation!=armProfile.operation))disarm();
+ if(armed&&workInput.active){
+  if(!grid.recording&&!grid.start(s))disarm();
+ }else if(grid.recording)grid.pause();
+ changed|=oldArm!=armed||oldRec!=grid.recording;
+ if(changed)dirty=true;
+ return changed;
+}
+static void toggleRecord(workprofile::Selection s){
+ if(!gpioMode){if(grid.recording)grid.pause();else grid.start(s);return;}
+ if(armed){disarm();return;}
+ if(grid.ready&&!grid.needsField&&profileOK(s)){
+  armed=true;armProfile=s;grid.pause();
+ }
+}
 static void open(){show=true;dirty=true;confirmClear=false;lastDraw=0;canvas.setColorDepth(16);canvas.setPsram(true);sprite=canvas.createSprite(840,600)!=nullptr;}
 static void close(){show=false;confirmClear=false;if(sprite)canvas.deleteSprite();sprite=false;}
 static void button(int x,int y,int w,const char* s,bool active=true){
@@ -16,9 +48,9 @@ static void button(int x,int y,int w,const char* s,bool active=true){
 }
 static void touch(int x,int y,workprofile::Selection s,uint32_t now){
  if(x<900||x>=1260)return;
- if(y>=420&&y<476){if(grid.recording)grid.pause();else grid.start(s);confirmClear=false;dirty=true;}
+ if(y>=420&&y<476){toggleRecord(s);confirmClear=false;dirty=true;}
  else if(y>=490&&y<546){
-  if(confirmClear&&now-clearAt<=4000){grid.clear();confirmClear=false;}
+  if(confirmClear&&now-clearAt<=4000){disarm();grid.clear();confirmClear=false;}
   else{confirmClear=true;clearAt=now;}
   dirty=true;
  }
@@ -84,10 +116,11 @@ static void draw(bool fixed,abnav::Geo pos,const abnav::Line& ab,workprofile::Se
  snprintf(b,sizeof(b),"%.1f %%",grid.percent());label(d,900,256,b,4,DASH_CYAN);
  d.fillRect(900,300,350,14,DASH_EDGE);int w=int(350*grid.percent()/100);if(w>0)d.fillRect(900,300,w,14,DASH_GREEN);
  snprintf(b,sizeof(b),"WIDTH %.2f m / GRID %.2f",ab.baseWidthCm/100.0,grid.cell);label(d,900,332,b,2,DASH_MUTED);
- bool profileOk=!grid.profileSet||(grid.profile.machine==s.machine&&grid.profile.operation==s.operation);
- const char* status=grid.needsField?"RESELECT SHP":!grid.ready?"NO FIELD":!profileOk?"CLEAR TO CHANGE WORK":!grid.recording?"STOPPED":!fixed?"WAIT RTK FIX":grid.prevValid?"RECORDING":"WAIT MOVEMENT / INSIDE";
+ bool profileOk=profileOK(s);
+ const char* status=grid.needsField?"RESELECT SHP":!grid.ready?"NO FIELD":!profileOk?"CLEAR TO CHANGE WORK":!grid.recording?(gpioMode?(armed?"WAIT IMPLEMENT DOWN":"DISARMED"):"STOPPED"):!fixed?"WAIT RTK FIX":grid.prevValid?"RECORDING":"WAIT MOVEMENT / INSIDE";
  label(d,900,370,status,2,grid.recording&&fixed&&grid.prevValid?DASH_GREEN:DASH_AMBER);
- button(900,420,350,grid.recording?"STOP":"START",grid.recording||(grid.ready&&!grid.needsField&&profileOk));
+ button(900,420,350,gpioMode?(armed?"DISARM":"ARM"):(grid.recording?"STOP":"START"),armed||grid.recording||(grid.ready&&!grid.needsField&&profileOk));
+ if(gpioMode){d.fillRect(900,558,350,40,DASH_BG);label(d,900,568,workInput.active?"SW DOWN / ON":"SW UP / OFF",2,workInput.active?DASH_GREEN:DASH_MUTED);}
  button(900,490,350,confirmClear?"CONFIRM CLEAR":"CLEAR MAP");
  button(900,622,350,"RETURN");
  d.fillRect(20,680,840,25,DASH_BG);

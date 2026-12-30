@@ -1,5 +1,20 @@
 # Tab5 X20P RTK Dashboard v0.8.0-dev
 
+## v0.8.0-dev: Ext.Port1 作業機昇降スイッチ（GPIO49）
+
+Tab5公式回路図 J9 (2×5 EXT) の pin 9 = GPIO49、pin 1/3/4 = GND、pin 6 = 3.3V。現物の表示・コネクタ向きを確認すること。HVIN/5Vは信号に接続しない。
+無電圧のNO接点（作業機下降で閉、上昇で開）を使用。INPUT_PULLUP、必要に応じて外部10kΩプルアップ/保護回路。長い農機配線は絶縁・サージ対策済み接点インターフェースを使う。12/24Vの直接入力不可。
+
+既存のSD config.iniに以下を末尾追加（重複キーを作らない）。再起動で有効化。
+```ini
+WORK_SWITCH_MODE=GPIO
+WORK_SWITCH_PIN=49
+WORK_SWITCH_ACTIVE_LOW=true
+WORK_SWITCH_DEBOUNCE_MS=100
+```
+旧config/既定のMANUALは従来START/STOP。GPIOモードでは SHPで圃場を選択し、WORK MAPのARMを押すと自動記録を許可。SW閉100ms連続で開始、SW開を観測したら直ちに停止。500msを超えるポーリング間隔では再デバウンスする。DISARMで許可解除。CLEAR・別の機械/作業を選択・SHP再検索でも解除。開放/断線はOFF（短絡故障は検出できない）。
+ARM中はマップ画面以外でも記録。RTK FIX・圃場内・速度等の既存条件は維持。画面にはSW DOWN/ON または SW UP/OFF。農機の駆動/昇降を制御する出力はない。
+センサーの位置と記録タイミングは機種ごとに実機確認が必要。画面描画・USB処理等で入力の観測が遅れることがある。SDへのマップ保存は未実装。PCテストでデバウンスとARM/解除、既存画面動作を確認。実機未検証。
 ## v0.8.0-dev: SHPタスクのスタック対策
 
 実機の stack overflow (shp_sd) に対し、スタックを16 KiBから24 KiBへ拡大。
