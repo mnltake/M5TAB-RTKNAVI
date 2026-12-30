@@ -29,29 +29,32 @@ class FileReader : public fields::Reader {
   return true;
  }
 };
-inline fields::Result search(const char* root,double lat,double lon){
+inline void searchInto(const char* root,double lat,double lon,fields::Result& r,fields::Result& scratch){
  using namespace fields;
- Result r;Point p;
- if(!geoPoint(lat,lon,p)){r.status=Status::Outside;return r;}
+ r.reset();Point p;
+ if(!geoPoint(lat,lon,p)){r.status=Status::Outside;return;}
  char shp[256],dbf[256],epsg[256];
  if(snprintf(shp,sizeof(shp),"%s/SHP/fields_AB.shp",root)>=int(sizeof(shp))||
     snprintf(dbf,sizeof(dbf),"%s/SHP/fields_AB.dbf",root)>=int(sizeof(dbf))||
-    snprintf(epsg,sizeof(epsg),"%s/SHP/fields_AB.epsg",root)>=int(sizeof(epsg))){r.status=Status::IOError;return r;}
+    snprintf(epsg,sizeof(epsg),"%s/SHP/fields_AB.epsg",root)>=int(sizeof(epsg))){r.status=Status::IOError;return;}
  bool io=false;
  FileReader a(shp,io),b(dbf,io);
- if(io){r.status=Status::IOError;return r;}
- if(!a.opened()||!b.opened()){r.status=Status::FileMissing;return r;}
+ if(io){r.status=Status::IOError;return;}
+ if(!a.opened()||!b.opened()){r.status=Status::FileMissing;return;}
  // Optional CRS metadata must be geographic. SHX not required.
  struct stat st{};
  if(stat(epsg,&st)==0){
   FileReader e(epsg,io);char buf[32]{};
-  if(!e.opened()||!e.size()||e.size()>=sizeof(buf)||!e.read(0,buf,e.size())){r.status=io?Status::IOError:Status::BadEPSG;return r;}
+  if(!e.opened()||!e.size()||e.size()>=sizeof(buf)||!e.read(0,buf,e.size())){r.status=io?Status::IOError:Status::BadEPSG;return;}
   char* end=nullptr;long code=strtol(buf,&end,10);
   while(*end==' '||*end=='\r'||*end=='\n'||*end=='\t')++end;
-  if((code!=4326&&code!=4612&&code!=6668)||*end){r.status=Status::BadEPSG;return r;}
- }else if(errno!=ENOENT&&errno!=ENOTDIR){r.status=Status::IOError;return r;}
- r=query(a,b,p);
+  if((code!=4326&&code!=4612&&code!=6668)||*end){r.status=Status::BadEPSG;return;}
+ }else if(errno!=ENOENT&&errno!=ENOTDIR){r.status=Status::IOError;return;}
+ queryInto(a,b,p,r,scratch);
  if(io)r.status=Status::IOError;
- return r;
+ return;
+}
+inline fields::Result search(const char* root,double lat,double lon){
+ fields::Result r,scratch;searchInto(root,lat,lon,r,scratch);return r;
 }
 }

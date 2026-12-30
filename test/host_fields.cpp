@@ -71,6 +71,17 @@ int main(int argc,char**argv){
  auto r=query(shape,attrs,{136.0001,35.0001});assert(r.abValid&&r.outsideSign==-1);
  assert(r.map.count==5&&r.map.parts==1&&r.map.starts[1]==5&&r.map.origin.lat==35);
  assert(r.map.vertices[1].e>30&&r.map.vertices[2].n>30);
+ // Reuse static buffers across hits, misses, and errors without stale state.
+ static Result reused,scratch;
+ queryInto(shape,attrs,{136.0001,35.0001},reused,scratch);
+ assert(reused.status==Status::Found&&reused.map.count==5&&reused.abValid);
+ queryInto(shape,attrs,{136.1,35.1},reused,scratch);
+ assert(reused.status==Status::Outside&&reused.map.count==0&&reused.matches==0&&!reused.abValid&&!reused.lot[0]);
+ queryInto(shape,attrs,{136.0001,35.0001},reused,scratch);
+ assert(reused.status==Status::Found&&reused.map.count==5&&reused.record==1);
+ auto badShape=shape;badShape.b.pop_back();
+ queryInto(badShape,attrs,{136.0001,35.0001},reused,scratch);
+ assert(reused.status==Status::BadData&&reused.map.count==0&&reused.matches==0);
  abnav::Line line;assert(line.setA({r.alat,r.alon})&&line.setB({r.blat,r.blon}));
  line.offsetM=r.outsideSign*SHP_OFFSET_M;
  // At original boundary guidance error must be +15 cm (line is west/outside).

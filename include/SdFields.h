@@ -86,33 +86,41 @@ static rtkcfg::Report loadConfig(const char* path=MOUNT_PATH){
  if(result.status==C::Ready)data=candidate;
  candidate=Settings{};report=result;return report;
 }
-static fields::Result readCard(double lat,double lon,const char* path=MOUNT_PATH){
+static void readCardInto(double lat,double lon,fields::Result& r,fields::Result& scratch,const char* path=MOUNT_PATH){
  using namespace fields;
  using C=rtkcfg::Status;
- Result r;sdmmc_card_t* card=nullptr;
+ r.reset();sdmmc_card_t* card=nullptr;
  C st=mountShared(path,&card);
  if(st!=C::Ready){
-  r.status=st==C::IOError?Status::IOError:st==C::BadFilesystem?Status::BadFilesystem:Status::NoSD;return r;
+  r.status=st==C::IOError?Status::IOError:st==C::BadFilesystem?Status::BadFilesystem:Status::NoSD;return;
  }
  sdmmc_card_print_info(stdout,card);
- r=search(path,lat,lon);
+ searchInto(path,lat,lon,r,scratch);
  if(!unmountShared(path,card))r.status=Status::IOError;
- return r;
 }
+// Host/test convenience. The worker uses the caller-owned buffers below.
+static fields::Result readCard(double lat,double lon,const char* path=MOUNT_PATH){
+ fields::Result r,scratch;readCardInto(lat,lon,r,scratch,path);return r;
+}
+static constexpr unsigned SHP_TASK_STACK_BYTES=24*1024;
 static void task(void*){
+ // Only this worker accesses these buffers. The FreeRTOS queue copies the
+ // completed response before the next request; no shared mutable pointer.
+ static Response r;
+ static fields::Result scratch;
  for(;;){
   Request q;if(xQueueReceive(requests,&q,portMAX_DELAY)!=pdTRUE)continue;
-  Response r{};r.token=q.token;r.result=readCard(q.lat,q.lon);
+  r.token=q.token;r.logStatus=worklog::Status::None;readCardInto(q.lat,q.lon,r.result,scratch);
   if(submitLog){r.logStatus=submitLog(q.token,r.result,q.timestamp,q.selected);Serial.printf("[WORK] SHP #%lu: %s\n",(unsigned long)q.token,worklog::statusName(r.logStatus));}
   xQueueOverwrite(responses,&r);
-  Serial.printf("[SHP] SD query status=%u matches=%lu\n",unsigned(r.result.status),(unsigned long)r.result.matches);
+  Serial.printf("[SHP] SD query status=%u matches=%lu stack min-free=%lu bytes\n",unsigned(r.result.status),(unsigned long)r.result.matches,(unsigned long)uxTaskGetStackHighWaterMark(nullptr));
  }
 }
 static bool begin(LogSubmit submit=nullptr){
  submitLog=submit;
  requests=xQueueCreate(1,sizeof(Request));responses=xQueueCreate(1,sizeof(Response));
  if(!requests||!responses){if(requests)vQueueDelete(requests);if(responses)vQueueDelete(responses);requests=responses=nullptr;return false;}
- started=xTaskCreate(task,"shp_sd",16384,nullptr,1,nullptr)==pdPASS;
+ started=xTaskCreate(task,"shp_sd",SHP_TASK_STACK_BYTES,nullptr,1,nullptr)==pdPASS;
  if(!started){vQueueDelete(requests);vQueueDelete(responses);requests=responses=nullptr;}
  return started;
 }

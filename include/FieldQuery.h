@@ -36,6 +36,13 @@ struct Result {
   MapGeometry map{};
   bool abValid=false;
   int8_t outsideSign=0; // + right, - left of A->B; 0 = ambiguous/unavailable
+  // Reuse caller-owned buffers without a multi-kilobyte Result{} temporary.
+  // Map slots beyond count/parts are intentionally not accessed.
+  void reset(){
+   status=Status::Idle;record=matches=0;lot[0]=area[0]=0;
+   alat=alon=blat=blon=0;abValid=false;outsideSign=0;
+   map.count=map.parts=0;map.origin={};
+  }
 };
 struct Reader {virtual ~Reader(){};virtual uint32_t size()const=0;virtual bool read(uint32_t off,void*dst,size_t len)=0;};
 struct Field{uint32_t offset=0;uint8_t width=0;char type=0;};
@@ -186,49 +193,54 @@ inline bool readMapGeometry(Reader& shp,uint32_t base,uint32_t parts,uint32_t pt
 }
 // Even-odd rule handles multipart polygons and holes irrespective of winding.
 // Read points only for records whose bounding rectangle contains the query.
-inline Result query(Reader& shp,Reader& dbf,Point p){
- Result out;out.status=Status::BadData;Dbf d;if(!dbfHeader(dbf,d))return out;
- uint8_t h[100];if(!shp.read(0,h,100)||be32(h)!=9994||le32(h+28)!=1000||le32(h+32)!=5)return out;
+// out and scratch must be distinct caller-owned objects. Worker owns both.
+inline void queryInto(Reader& shp,Reader& dbf,Point p,Result& out,Result& scratch){
+ out.reset();out.status=Status::BadData;Dbf d;if(!dbfHeader(dbf,d))return;
+ uint8_t h[100];if(!shp.read(0,h,100)||be32(h)!=9994||le32(h+28)!=1000||le32(h+32)!=5)return;
  // Reject projected/non-geographic shapefiles instead of silently matching wrong coordinates.
  double xmin=leDouble(h+36),ymin=leDouble(h+44),xmax=leDouble(h+52),ymax=leDouble(h+60);
  if(!std::isfinite(xmin)||!std::isfinite(ymin)||!std::isfinite(xmax)||!std::isfinite(ymax)||
-    xmin < -180||xmax>180||ymin < -90||ymax>90||xmin>xmax||ymin>ymax){out.status=Status::BadEPSG;return out;}
- uint64_t length=uint64_t(be32(h+24))*2;if(length!=shp.size()||length<100)return out;
+    xmin < -180||xmax>180||ymin < -90||ymax>90||xmin>xmax||ymin>ymax){out.status=Status::BadEPSG;return;}
+ uint64_t length=uint64_t(be32(h+24))*2;if(length!=shp.size()||length<100)return;
  uint32_t off=100,row=0;
  while(off<length){
-  uint8_t b[44],rec[8];if(length-off<8||!shp.read(off,rec,8))return out;
-  uint64_t bytes=uint64_t(be32(rec+4))*2;if(bytes<4||bytes>length-off-8||row>=d.count||be32(rec)!=row+1)return out;
+  uint8_t b[44],rec[8];if(length-off<8||!shp.read(off,rec,8))return;
+  uint64_t bytes=uint64_t(be32(rec+4))*2;if(bytes<4||bytes>length-off-8||row>=d.count||be32(rec)!=row+1)return;
   uint32_t base=off+8;off=base+uint32_t(bytes);
-  if(!shp.read(base,b,4))return out;
+  if(!shp.read(base,b,4))return;
   uint32_t typ=le32(b);
   if(typ==0){++row;continue;}
-  if(typ!=5||bytes<44||!shp.read(base,b,44))return out;
+  if(typ!=5||bytes<44||!shp.read(base,b,44))return;
   double minx=leDouble(b+4),miny=leDouble(b+12),maxx=leDouble(b+20),maxy=leDouble(b+28);
   uint32_t parts=le32(b+36),pts=le32(b+40);
-  if(!parts||parts>pts||44ull+4ull*parts+16ull*pts!=bytes||!std::isfinite(minx)||!std::isfinite(miny)||!std::isfinite(maxx)||!std::isfinite(maxy)||minx>maxx||miny>maxy)return out;
+  if(!parts||parts>pts||44ull+4ull*parts+16ull*pts!=bytes||!std::isfinite(minx)||!std::isfinite(miny)||!std::isfinite(maxx)||!std::isfinite(maxy)||minx>maxx||miny>maxy)return;
   if(p.x>=minx-1e-10&&p.x<=maxx+1e-10&&p.y>=miny-1e-10&&p.y<=maxy+1e-10){
    bool inside=false,boundary=false;uint32_t prevEnd=0;
    for(uint32_t j=0;j<parts;j++){
-    uint8_t z[8];if(!shp.read(base+44+4*j,z,j+1<parts?8:4))return out;
+    uint8_t z[8];if(!shp.read(base+44+4*j,z,j+1<parts?8:4))return;
     uint32_t start=le32(z),end=j+1<parts?le32(z+4):pts;
-    if(start!=prevEnd||end>pts||end<=start||end-start<4)return out;
+    if(start!=prevEnd||end>pts||end<=start||end-start<4)return;
     prevEnd=end;
     Point first{},last{};uint32_t xy=base+44+parts*4;
     for(uint32_t i=start;i<end;i++){
-     uint8_t v[16];if(!shp.read(xy+16*i,v,16))return out;
-     Point a{leDouble(v),leDouble(v+8)};if(!std::isfinite(a.x)||!std::isfinite(a.y))return out;
+     uint8_t v[16];if(!shp.read(xy+16*i,v,16))return;
+     Point a{leDouble(v),leDouble(v+8)};if(!std::isfinite(a.x)||!std::isfinite(a.y))return;
      if(i==start)first=a;else{boundary|=onSegment(p,last,a);inside^=crossing(p,last,a);}last=a;
     }
     boundary|=onSegment(p,last,first);inside^=crossing(p,last,first);
    }
    if(inside||boundary){
-    Result hit;bool deleted=false;if(!getAttr(dbf,d,row,hit,deleted))return out;
-    if(!deleted){if(!out.matches){if(!determineOutside(shp,base,parts,pts,hit)||!readMapGeometry(shp,base,parts,pts,hit.map))return out;out=hit;out.record=row+1;out.status=Status::BadData;}++out.matches;}
+    Result& hit=scratch;hit.reset();bool deleted=false;if(!getAttr(dbf,d,row,hit,deleted))return;
+    if(!deleted){if(!out.matches){if(!determineOutside(shp,base,parts,pts,hit)||!readMapGeometry(shp,base,parts,pts,hit.map))return;out=hit;out.record=row+1;out.status=Status::BadData;}++out.matches;}
    }
   }
   ++row;
  }
  if(row==d.count)out.status=out.matches?Status::Found:Status::Outside;
- return out;
+ return;
+}
+// Value-returning convenience wrapper for host tests; firmware uses queryInto.
+inline Result query(Reader& shp,Reader& dbf,Point p){
+ Result out,scratch;queryInto(shp,dbf,p,out,scratch);return out;
 }
 }

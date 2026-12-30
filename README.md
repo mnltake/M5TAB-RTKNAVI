@@ -1,5 +1,13 @@
 # Tab5 X20P RTK Dashboard v0.8.0-dev
 
+## v0.8.0-dev: SHPタスクのスタック対策
+
+実機の stack overflow (shp_sd) に対し、スタックを16 KiBから24 KiBへ拡大。
+SHP検索の結果・一時領域とGUI受信結果をタスク専用static領域へ移動し、大きなResultの値渡し・戻り値一時領域を排除。
+検索のたびに結果の有効フラグ/件数をリセットし、既存のFreeRTOSキューによるコピーで受け渡す。
+シリアルの stack min-free はタスクの過去最小空きスタックを確認するための表示（ESP-IDF: bytes）。
+実機でのスタック余裕・繰り返しSHP動作は要確認。
+
 ## v0.8.0-dev: 作業済み範囲のマッピング（初期実験版）
 
 1. Guidance で圃場内から SHP を押す。従来の圃場検索・AB登録・履歴送信は維持。
