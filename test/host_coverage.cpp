@@ -1,6 +1,9 @@
 #include <cassert>
 #include <cstdio>
+// Arduino.h defines this macro; reproduce the target build environment.
+#define bit(b) (1UL << (b))
 #include "WorkCoverage.h"
+static_assert(bit(3)==8,"Arduino bit macro remains usable");
 static fields::Result rectangle(){
  fields::Result f;f.status=fields::Status::Found;f.matches=1;f.record=19;strcpy(f.lot,"Test");
  f.map.origin={35,136.9};f.map.parts=2;f.map.count=10;

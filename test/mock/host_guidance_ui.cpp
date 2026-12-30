@@ -66,6 +66,8 @@ namespace rain { static Job last{}; Status submit(Job j){last=j;return Status::N
 #include "BleKeyInput.h"
 namespace blekey { Snapshot snapshot(){return {State::Ready,-1};} }
 #include "Dashboard.h"
+// Reproduce the Arduino.h macro while compiling the complete UI.
+#define bit(b) (1UL << (b))
 #include "Guidance.h"
 static void tap(int x,int y){M5.Touch.t={x,y};gnav::touch();gnav::draw();}
 static void key(int k){int idx=(7-k)/3; // use actual layout mapping

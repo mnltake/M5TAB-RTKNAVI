@@ -19,10 +19,10 @@ struct Grid {
  abnav::Vec prev{};
  uint32_t lastTow=0,lastMs=0;
  int lastWidth=0;
- static bool bit(const uint8_t* b,int i){return b[i/8]&(1u<<(i%8));}
- static void set(uint8_t* b,int i){b[i/8]|=uint8_t(1u<<(i%8));}
- bool in(int x,int y)const{return x>=0&&y>=0&&x<nx&&y<ny&&bit(inside,y*nx+x);}
- bool done(int x,int y)const{return in(x,y)&&bit(covered,y*nx+x);}
+ static bool maskBit(const uint8_t* b,int i){return b[i/8]&(1u<<(i%8));}
+ static void maskSet(uint8_t* b,int i){b[i/8]|=uint8_t(1u<<(i%8));}
+ bool in(int x,int y)const{return x>=0&&y>=0&&x<nx&&y<ny&&maskBit(inside,y*nx+x);}
+ bool done(int x,int y)const{return in(x,y)&&maskBit(covered,y*nx+x);}
  bool same(fields::Result const& f)const{
   auto& g=f.map;
   if(!ready||record!=f.record||strcmp(lot,f.lot)||g.count!=shape.count||g.parts!=shape.parts||
@@ -69,7 +69,7 @@ struct Grid {
    for(unsigned i=0;i<n;i+=2){
     int a=(std::max)(0,int(ceil((xs[i]-x0)/cell-.5)));
     int b=(std::min)(nx,int(ceil((xs[i+1]-x0)/cell-.5)));
-    for(int x=a;x<b;x++){set(inside,y*nx+x);++total;}
+    for(int x=a;x<b;x++){maskSet(inside,y*nx+x);++total;}
    }
   }
   if(!total)return false;
@@ -111,7 +111,7 @@ struct Grid {
    if(!in(x,y)||done(x,y))continue;
    double ex=x0+(x+.5)*cell-a.e,nyy=y0+(y+.5)*cell-a.n;
    double along=ex*ux+nyy*uy;
-   if(along>=0&&along<=len&&fabs(ex*uy-nyy*ux)<=half){set(covered,y*nx+x);++worked;}
+   if(along>=0&&along<=len&&fabs(ex*uy-nyy*ux)<=half){maskSet(covered,y*nx+x);++worked;}
   }
  }
  void sample(bool fixed,abnav::Geo pos,uint32_t tow,uint32_t ms,double speed,int width,workprofile::Selection s){
