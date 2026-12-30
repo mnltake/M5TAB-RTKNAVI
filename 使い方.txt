@@ -1,0 +1,307 @@
+【Git管理版の注意】
+Gitの設定例は config.example.ini。コピーしてconfig.iniに改名した上でSDカードに置く。
+実際のconfig.ini、SHP圃場データ、ビルド出力はGit管理対象外。
+GIT_MANAGEMENT.mdにWindowsでの初期設定と更新手順を収録。
+
+【v0.7.3：時計の表示位置と表記変更】
+全画面メーター：中央下（RTK FIX/FLOAT表示の下）に大きい時計。
+時刻はHH:MM:SSのみ（全画面でJST表記を省略、日本時間のまま）。
+時刻未取得は--:--:--。メーター更新時も同一秒の時計を再描画。
+他の画面の時計位置、config.ini、通信・GNSS等は従来どおり。
+PCテスト18件合格。Tab5実機は未検証。
+
+【v0.7.2：日本時間時計表示】
+X20PのNAV-PVT UTC時刻（validDate・validTime・fullyResolved）から内蔵時計を同期。
+表示はJST HH:MM:SS（24時間表記、UTC+9時間）。初回同期前はJST --:--:--。
+有効な時刻受信後は60秒ごとに再同期。GNSS切断後も内蔵時計で継続（多少の誤差あり）。
+Dashboard、Guidance、全画面メーター、Diagnostics、Rain、機械・作業設定に表示。
+SHP表示中も時計は残す。Day/Night対応。時刻が変わった部分のみ更新。
+InfluxDB履歴・TLS用の内部時刻はUTCのまま。config.iniはv071と同じ。
+PCテスト18件合格。Tab5実機のビルド・時刻同期・画面表示は未確認。
+
+【v0.7.1：SDカードから統一設定ファイル読み込み】
+リポジトリ内の config.example.ini を config.ini としてFAT32 microSDカードのルートへコピー。
+以前のconfig.h、RainConfig.h、WorkHistoryConfig.h、BleKeyConfig.hは不要。
+各設定ファイルに書いていた値をSDカードのconfig.iniへ入力。
+パスワード・トークンは空欄で配布。実際の値は自分のPCで記入する。
+
+SDカード構成:
+  /config.ini
+  /SHP/fields_AB.shp
+  /SHP/fields_AB.dbf
+  /SHP/fields_AB.shx（任意）
+起動する前にカードを入れる。設定変更後はTab5を再起動する。
+書き換えるだけなので設定変更時の再コンパイル・再書込は不要。
+UTF-8、KEY=value、1行1設定、引用符不要（値に含まれる場合は文字として扱う）。
+# または ; で始まる行はコメント。行末コメントは不可。
+元の値をそのまま移す（前後空白は除去）。空欄は空欄のまま。
+CATM_RX_PIN=54、CATM_TX_PIN=53はTab5 PORT.Aに固定。
+不明キー、重複、書式不良、長すぎる値は設定全体を無効にする。
+画面のCONFIG: SD OKで読み込み成功。シリアルに行番号・エラー理由を表示。
+認証が必要なNTRIPのID/PASS未設定時、SD未挿入・ファイル不良時は
+LTE/NTRIPを開始しない。GNSS、ガイダンス、BLEは動作を継続。
+SDが読める場合は圃場検索も利用可能。設定を修正して再起動。
+InfluxDB・Yahoo API個別の認証情報未設定時は各機能を未設定と扱う。
+機械・作業名選択、AB保存は従来どおりNVS（設定ファイルの対象外）。
+LINEトークンは将来用で、LINE送信機能はまだ実装していない。
+SDカードのパスワード・トークンは平文。設定済みカードとファイルを管理し、
+チャットや公開リポジトリに送らないこと。ログへの値出力・NVS保存なし。
+PCテスト17件合格。v071のTab5実機ビルド・SD起動読込は未検証。
+SDKはv069/v070から変更なし。以下の旧版ヘッダコピー指示はv071には適用しない。
+
+【v0.7.0：物理テンキー画面切替・Day/Night】
+Tab：Dashboard → Guidance → Guidance Fullscreen → Diagnostics → Dashboard
+/：NightMode（輝度45）
+*：DayMode（輝度255）
+/・*はトグルではなく直接指定。同じキーを繰り返してもモードは変わらない。
+Diagnosticsは従来の黒背景を維持し、輝度とテーマボタン色を変更。
+Rain、SHP、機械作業設定の表示中はTabを無効とする（Enter等で閉じてからTab）。
+/・*はポップアップを表示したまま使用可能。設定未確定の選択や検索結果を維持。
+従来テンキー数字、Enter、画面タッチ、GNSS、SD、通信の機能を維持。
+v069と同じSDK・core_dirを使用。v069を復旧用に保存。
+PCテスト15件合格。v070の実機ビルド・新キーの実機動作未確認。
+v069の設定ファイルをコピーして書き込む。
+
+【v0.6.9：ELECOM TK-TBM023S BLEテンキー統合】
+PC上のキー解析・画面操作・既存機能テスト15件合格。Tab5の統合ビルドと実機は未確認。
+単体テストで成功したArduino Core 3.3.7 / pioarduino 55.03.37を使用。
+core_dir = C:/pio-tab5-ble（単体テストと共通）。従来のv068は削除しない。
+v068の include/config.h, RainConfig.h, WorkHistoryConfig.h をローカルでコピー。
+BLE単体テストで固定アドレスを設定していた場合、必要なら新しい
+include/BleKeyConfig.h の BLEKEY_ADDRESS に同じアドレスを入力。
+以前のペアリング情報は保持（全フラッシュ消去禁止）。
+ビルド: pio run -e tab5_rtk
+書込:   pio run -e tab5_rtk -t upload
+ログ:   pio device monitor -b 115200
+
+テンキーはNumLock数字入力モード。画面タッチも従来どおり。
+  7=Aset  8=Bset  9=Zero
+  4=S     5=W     6=D
+  1=Rain  2=-H    3=SHP
+  0=全画面切替（ダッシュボードではガイダンスへ移動）
+  Enter=ポップアップを閉じる／全画面から戻る
+  ※Rain表示中の1は更新（処理待ち中は無効）、SHP表示中の3は閉じる。
+  ※作業機設定中のEnterは取消（保存は画面操作のみ）。
+  ※00キーは0を2回送信する可能性があるため使用しない。
+画面BLE ON=暗号化ボンドとキーボード通知登録要求済み。実入力で確認する。
+BLE WAIT=検索中、BLE PAIR=接続中、BLE ERR=初期化失敗。
+接続が切れても画面タッチとGNSS処理を継続。自動再接続を試みる。
+古いキー入力、長押しの重複、複数同時押しや修飾キーは無視する。
+既存のA/B登録、Zero、SHPのGNSS条件は従来のまま。
+
+【実機確認の順序】
+停止状態で実施。X20Pは起動完了後USB-Aへ接続。
+1. BLE ONとテンキーの入力・OFF/ON再接続
+2. USBホストの認識・GNSS NMEA/UBX・RTK FIX
+3. テンキーからガイダンス操作、画面タッチ併用
+4. SHPのSD読込、InfluxDB作業履歴、Rain、Cat.M/NTRIP、RTCM送信
+5. Tab5再起動時の再接続
+SDK変更でUSB/SD/LTEに影響が出る可能性あり。エラーログを保存し、必要ならv068へ戻す。
+以下は従来機能の説明。
+
+【v0.6.8：機械・作業の選択】
+ガイダンス画面上部の機械名（通常画面左上、全画面メーター右上）をタップ。
+機械名：
+  田植機（田植のみ）
+  コンバイン（収穫のみ）
+  トラクタ（ヤンマーホイール）
+  トラクタ（ヤンマーデルタ）
+  トラクタ（イセキセミクロ）
+トラクタの作業：田耕、2回耕、3回耕、荒代かき、仕上げ代かき。
+作業幅：田耕/2回耕/3回耕=193cm、田植=180cm、収穫=150cm、
+        荒代かき/仕上げ代かき=375cm。
+適用・保存を押すと標準作業幅に設定（W状態とLOCKは解除、AB・オフセットは維持）。
+取消は変更なし。初回はヤンマーホイール/田耕。機械・作業の選択は電源OFF後も保存。
+起動時の作業幅は選択した作業の標準幅。WIDTHによる手動調整は引き続き可能。
+従来のAB LOADは保存時の作業幅を復元する（標準幅へ戻すには設定の適用）。
+SHP履歴のnameタグには機械名、作業フィールドには選択作業名を送信。
+SHPを押した瞬間の選択を記録するため、通信待ち中に変更しても元の履歴は変わらない。
+InfluxDB設定・Rainは従来どおり。
+
+【v0.6.7追加：Rain 現在地の降水強度予測】
+include/RainConfig.h の yahoo_api_appid にYahoo! JAPAN Client IDを入力。
+line_messageAPI_access_tokenは将来のLINE連携用の空欄。今回の画面表示では使用しない。
+既存のCat.M LTE / NTRIP STREAMING、GNSS UTC時刻、現在地の測位が必要。
+従来の[+H]を[Rain]に変更。通常ガイダンス、全画面メーター両方で利用可能。
+押すと現在地の降水強度の実測1点、10分刻み予測6点（60分先）を棒グラフ表示。
+時刻はYahoo!の観測・予測時刻（日本時間）。単位mm/hは降水強度で積算雨量ではない。
+REFRESHで現在地から再取得、CLOSEで元の画面に戻る。自動取得・LINE送信はしない。
+InfluxDB作業履歴は従来どおり。HTTPSはサーバー証明書を検証する。
+実機ビルド・Yahoo APIへの接続は未検証。通信中にRTCM受信が遅れる可能性あり。
+Yahoo API: https://developer.yahoo.co.jp/webapi/map/openlocalplatform/v1/weather.html
+
+【v0.6.6追加：SHP作業履歴】
+1. 既存の include/config.h は今までのものをコピーする。
+2. include/WorkHistoryConfig.h を開き、以下をローカルで設定する。
+   influxdb_token = InfluxDBのgpslogバケットへの書込権限のあるAPIトークン
+   influxdb_org   = Organization名またはID（対象環境に合わせる）
+   機械名・作業名はTab5画面の選択内容を使用する。
+   measurement    = gpslog（influxdb_measurement）
+   host/bucket設定済み。トークンとorgは空欄のまま配布している。
+   編集済みの設定ファイルやバイナリは他人と共有しない。
+3. いつも通り pio run -e tab5_rtk -t upload で書き込む。
+4. Cat.M接続、NTRIP STREAMING、GNSSの有効な時刻とRTK FIX/FLOAT、
+   SDカード読み込みを確認する。圃場内にいるときSHPを押す。
+   1件だけ圃場名が特定された場合、履歴を1件送信する。
+   圃場外、複数重複、名称空欄、無効測位、SDエラーでは送信しない。
+   AB未設定でも圃場が特定できれば送信する。従来のAB登録処理は維持。
+   CLOSEしても開始済みの検索/送信は継続。定期送信は行わない。
+5. ポップアップ「履歴：送信完了」およびシリアル [WORK] InfluxDB HTTP 204 を確認。
+   HTTP 401/403はtoken/書込権限、400/404はorg/bucket/設定を確認。
+   信頼済み証明書のみでHTTPS通信する。TLS時刻はNAV-PVTのUTCから取得する。
+   LTE未接続・失敗の場合のオフライン保存、自動リトライはなし。
+   送信に失敗した場合はInfluxDBに記録されていないか確認してからSHPを再操作。
+   SIM7080の2ソケット同時利用とTLS中のRTCM補正維持は実機未検証。
+   低速回線ではRTCMが一時的に遅れる可能性がある。
+
+InfluxDB / Grafana Flux：
+from(bucket: "gpslog")
+  |> range(start: -30d)
+  |> filter(fn: (r) => r._measurement == "gpslog")
+  |> filter(fn: (r) => r._field == "作業" or r._field == "圃場")
+  |> pivot(rowKey: ["_time", "name"], columnKey: ["_field"], valueColumn: "_value")
+  |> sort(columns: ["_time"], desc: true)
+
+ホストテスト合格（12件）。ESP32-P4実機ビルド・本番書き込みは未実施。
+
+------------------------------------------------------------
+
+Tab5 X20P ABガイダンス v0.6.4 (microSD圃場検索対応版)
+
+1. ZIPを F:\PIO\Tab5Guidance_v064 等に展開（日本語なしの短いパス）。
+2. 動作済みの旧v0.5.3などの include/config.h を今回の include/config.h にコピー。
+   NTRIP認証情報は同梱していません。
+3. X20Pをu-center 2で設定。Advanced configuration内の4項目：
+   CFG-RATE-MEAS = 200
+   CFG-RATE-NAV = 1
+   CFG-MSGOUT-UBX_NAV_HPPOSLLH_USB = 1
+   CFG-MSGOUT-UBX_NAV_PVT_USB = 1
+   既存のRTCM3入力設定を維持。Tab5から受信機設定の変更はしません。
+4. VSCodeで platformio.ini のあるフォルダを開く。
+   pio run -e tab5_rtk
+   pio run -e tab5_rtk -t upload
+5. GUIDANCE画面の HP RTK FIX または HP RTK FLOAT と水平精度を確認。
+   dt=200msなら5Hz相当（間引き・欠落があると大きい値）。
+6. v0.5.1でSAVEした高精度AB点は、そのままLOADできます。
+   NVSを消去した場合や未保存の場合はA/Bを再登録してください。
+
+P/A/B: 現在位置、A点、B点（小数点以下9桁）
+AB offset: A→B基準線の符号付き垂直距離[m]（右+、左-）
+PASS offset: 選択中の作業線からの偏差[m]（自動判定またはDIR/Dで選んだ進行方向基準）
+針式表示: PASS offsetの符号付き偏差。中央0、左青(−)、右赤(＋)。
+フルスケール±50cm、補助目盛り2cm、数字目盛り10cm。
+±50cmを超えるとOVER RANGE。針は端で止まり数値は実測値を表示。
+±2cm以内はON LINE。中央数値は1cm刻み（四捨五入、常にcm表記）。
+FIXとFLOATで針を表示（FIXは緑、FLOATは黄色）。RTKでない場合は針を表示しません。画面は最大5Hz更新。
+TOW: 一致したiTOW、dt: FIXペアのiTOW差、H: 水平精度推定[m]
+WAIT NAV-PVT / WAIT HPPOSLLH: 該当メッセージを確認
+WAIT iTOW MATCH: 同時刻ペアなしまたは期限切れ
+NOT RTK: PVTの搬送波FIX/FLOAT条件を満たさない
+HP POS INVALID: 高精度位置無効
+GNSS STALE: 600ms以上更新がない
+上記状態でガイダンス停止。通常のGGAに自動で戻しません。
+保存、作業幅、LOCK/AUTO、診断画面は従来通り。DIRは自動判定対応。
+操舵は手動のみ（自動操舵ではありません）。実機走行は障害物のない場所で低速検証してください。
+
+全画面メーター：中央のメーター枠をタッチすると拡大表示。
+全画面でも右側のテンキーを操作できます。中央メーターまたは右下の
+TAP TO RETURNで通常画面へ戻ります。テンキー操作では画面は切り替わりません。
+通常画面のDEBUGボタンで従来の座標表示に切り替え、KEYPADで戻ります。
+
+タッチテンキー操作 (v0.6.8)
+[Aset] [Bset] [Zero]
+[S]    [W]    [D]
+[Rain] [-H]   [SHP]
+
+Aset: A点登録。既にA点がある場合4秒以内に再度押すと上書き（B点とオフセットを解除）。
+Bset: B点登録。Aから10m以上5km以内、未登録時のみ。
+Zero: 現在位置で偏差が0cmになるよう全作業ラインを平行移動。
+Aset/Bset/Zeroは最新HP RTK FIXが必要。
+S: 元の作業幅に戻す。
+W: 元の作業幅の2倍にする（連打しても4倍にはならない。上限20m）。
+D: 左右表示を手動反転（従来のDIRボタンと共通）。
+次の進行方向が確定するまで手動反転を保持。もう一度押して
+最後の自動判定方向に戻した場合もAUTOに復帰。
+Rain: 現在地の降水強度予測画面を開く。右への半幅シフトは廃止。
+-H: 現在の作業幅の半分だけ、表示方向基準で作業ラインを左に平行移動。
+SHP: 現在地で圃場を検索（以下参照）。
+WIDTH: -10cm / -1cm / +1cm / +10cm (元の作業幅を変更。W時は有効幅が2倍の刻みで変化)。
+FLOATでもガイダンスとLOCKが可能。FLOATは精度が低下する場合があるため基準点登録・ZeroはFIX限定。
+DayMode/NightModeボタンで切り替え（昼は明色・輝度255、夜は暗色・輝度45）。
+起動時はDayMode。診断の文字画面は黒背景のまま輝度のみ切り替わります。
+長押しによる連続実行はありません。
+作業幅の調整は従来のボタンで元の幅を変更します。x2中は原則、新しい元幅の2倍。
+2倍が20mを超える元幅に変更した場合はx2を解除します。
+幅変更時はAUTOへ戻ります。オフセット操作はLOCKを保持します。
+SHIFTはA→B基準の移動量（右＋）。AB座標自体は変更しません。
+SAVEはA/Bと元の作業幅のみ保存。オフセット、x2、DIR、LOCKは一時設定です。
+A点の新規登録/NEW AB/LOADでSHIFTが0に戻ります。
+
+USBテンキー処理はv068以前に廃止。v069ではBLEテンキーを追加しました。
+EVK-X20PはTab5のUSB-Aに直接接続。SHPはTab5本体のmicroSDスロットから読み込むため外部USBハブ不要。
+Cat.M Unitは従来通りPORT.A。USB-Cも従来通り書き込み・給電用。
+v069のplatformio.iniはC:/pio-tab5-ble、Arduino Core 3.3.7、
+pioarduino 55.03.37です。v068の旧環境はそのまま残してください。
+X20P内部のUSBハブ用に通常SDKのハブサポートは引き続き必要です。
+実機でのビルド・タッチ操作は未確認です。停止状態で確認してください。
+
+
+■ microSD圃場検索・AB線自動読込 (v0.6.4)
+FAT32のmicroSDカード（8～32GB推奨）に以下を配置。
+  /SHP/fields_AB.shp
+  /SHP/fields_AB.dbf
+  /SHP/fields_AB.shx（任意・順次検索のため未使用）
+UTF-8のDBFを使用。Tab5本体のmicroSDスロットに挿入。X20PはUSB-A直結。
+GUIDANCEまたは全画面メーターで、FIX/FLOAT時に[SHP]を押す。
+押した時点のアンテナ位置から該当するポリゴンを検索。
+CHIBANNを圃場名、CHISEKIを面積（㎡）として表示。
+ALAT/ALONをA点、BLAT/BLONをB点として自動登録（緯度経度の10進度）。
+AB長10m～5km・1圃場のみ該当の場合に登録。
+正常登録時、作業幅（x2含む）は維持し、AUTOライン選択・方向自動判定待ちに戻す。
+AB線を圃場の外側へ15cm平行移動（SHIFT=+15cmまたは-15cm）。
+SHPのポリゴンをAB線で分割した面積を比較し、各リングが80%以上
+同じ側にある場合のみ、その反対側（外側）に移動します。
+外側が判定できない場合は既存AB線を保持し警告を表示します。
+登録元AB線から15cmの移動であり、不整形な境界全体からの15cm離隔を保証しません。
+SHPを繰り返し押しても15cmは累積しません。手動A/B登録は従来通り。
+AB線はRAMに登録。従来のSAVEは元のAB座標と幅を保存し、SHIFTは保存しません。
+外向き15cmを復元するには、SHPで再読込してください。
+AB未設定/不正、圃場外、複数該当、読取失敗時は既存AB線を保持。
+複数該当時は先頭の圃場名/面積と件数のみ表示。
+ポップアップまたはSHPを再度タッチで閉じる。
+検索中に閉じれば、その検索結果によるAB登録はキャンセル。
+SHPは経度・緯度（x=lon,y=lat）のデータを使用。平面直角座標は非対応。
+fields_AB.epsgは任意（4326/4612/6668のみ）。測地系・元期の差は補正しません。
+境界付近やFLOAT時は誤選択の可能性があるので、停止して圃場と方向を確認。
+SDファイルは読み取り専用、独立タスクで検索。SHPボタンの都度マウントし、
+検索後にアンマウント。SDカードなしでも起動・手動ABガイダンス可。
+検索中にカードを抜かないでください。認識エラー時は挿し直してSHPを再試行。
+自動フォーマット・書き込みなし。FAT32を推奨、exFATは未検証。
+SDMMC方式（SPIは不使用）。Tab5公式BSPに準拠したスロット0、
+CLK=43、CMD=44、D0=39、D1=40、D2=41、D3=42。IO電源LDO4使用。
+まず4ビット20MHz、初期化失敗時は1ビット5MHzを試す。
+マウント失敗時はシリアルにESP-IDFエラー名とコードを出力。
+シリアルモニタ115200bpsで[SHP] SD LDO4 / SDMMC mountの行を確認。
+FATのマウント失敗ではフォーマットせずFAT32確認を表示する。
+アンマウント失敗が出た場合は再起動。
+USBメモリ用MSC/BOT・独自FAT32処理を削除。
+添付データは257レコード（254ポリゴン・空図形3）。
+全254ポリゴンの内部点検索を確認。AB有効185件（外側判定184件、判定不可1件）、未設定/不正69件。
+PCの模擬SD、画面、既存のガイダンステストを確認。
+Tab5実機ビルド・SD認識・X20P同時動作は未確認。
+
+
+■ ターン後の方向自動反転（v0.6.4）
+NAV-PVTのheadMot（移動方向）、headAcc（方位精度推定）、gSpeedを使用。
+FIX/FLOATの有効な同時刻HP/PVTペアで、速度1.0km/h以上、
+方位精度推定30度以下（かつ0より大きい）、ABまたはBA方位との差が45度以内
+の条件を満たす異なる3測位が連続したときに方向を確定します。
+停止中・低速・旋回中・方位不良では直前の方向を維持。
+表示: AUTO=自動確定、MAN=手動反転中、WAIT=未確定。
+Dで手動反転後、次の進行方向が確定するまで保持。再押下で
+最後の確定方向に戻せばAUTOに戻ります。
+SHP読込、新規AB、LOAD時には自動方向判定をリセット。
+反転に伴って圃場外15cmのSHIFT、AB座標、作業幅、LOCK状態は変化しません。
+単独アンテナの移動方位はトラクター車体方位ではないため、後退時の
+表示には注意（必要に応じDで手動反転）。安全な場所で確認してください。
+PCテスト済み、Tab5実機ビルド・走行未検証。

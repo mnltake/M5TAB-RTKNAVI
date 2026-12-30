@@ -1,0 +1,40 @@
+# Real SD configuration and local credentials (never commit).
+config.ini
+.env
+.env.*
+*.local.ini
+*.secret
+*.pem
+*.key
+include/config.h
+include/RainConfig.h
+include/WorkHistoryConfig.h
+include/BleKeyConfig.h
+
+# PlatformIO build outputs / IDE generated files.
+.pio/
+.piolibdeps/
+.vscode/
+compile_commands.json
+*.elf
+*.bin
+*.map
+*.hex
+*.o
+*.a
+*.exe
+*.log
+build/
+out/
+__pycache__/
+
+# Local field data, SD-card contents and release packages.
+SHP/
+*.shp
+*.shx
+*.dbf
+*.prj
+*.cpg
+*.zip
+*.bundle
+sdcard/

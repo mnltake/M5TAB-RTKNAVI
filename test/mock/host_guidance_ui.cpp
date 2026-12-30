@@ -1,0 +1,226 @@
+#include <cassert>
+#include <cstdio>
+#include <cstdint>
+#include <cstring>
+#include "UbxHpEpoch.h"
+#include "DisplayTheme.h"
+#include "SatelliteView.h"
+#include "FieldQuery.h"
+#include "WorkHistoryData.h"
+namespace worklog {struct Reply{uint32_t token;Status status;}; int64_t nowMs(){return 1700000000000LL;} bool poll(Reply&){return false;}}
+namespace fonts {static int lgfxJapanGothic_24,Font0;}
+namespace sdfields {
+ struct Response {uint32_t token;fields::Result result;worklog::Status logStatus=worklog::Status::Pending;};
+ static Response pending{};static bool available=false;static bool abValid=true;static unsigned matches=1;static int8_t outsideSign=-1;
+ static workprofile::Selection selection{};
+ bool request(double,double,uint32_t token,int64_t,workprofile::Selection current){selection=current;pending.token=token;pending.result=fields::Result{};pending.result.status=fields::Status::Found;pending.result.abValid=abValid;pending.result.outsideSign=outsideSign;pending.result.matches=matches;pending.result.alat=35.00001;pending.result.alon=136.900001;pending.result.blat=35.00031;pending.result.blon=136.900001;strcpy(pending.result.lot,"TEST");strcpy(pending.result.area,"100.0");available=true;return true;}
+ bool poll(Response& r){if(!available)return false;r=pending;available=false;return true;}
+}
+#include <atomic>
+struct Display {
+ template<class... A> void fillRect(A...){}
+ template<class... A> void fillRoundRect(A...){}
+ template<class... A> void drawRoundRect(A...){}
+ template<class... A> void fillScreen(A...){}
+ template<class... A> void drawLine(A...){}
+ template<class... A> void fillCircle(A...){}
+ template<class... A> void fillTriangle(A...){}
+ template<class... A> void drawCircle(A...){}
+ template<class... A> void setTextSize(A...){}
+ template<class... A> void setFont(A...){}
+ template<class... A> void setTextColor(A...){}
+ template<class... A> void setCursor(A...){}
+ template<class... A> void print(A...){}
+ int brightness=0;
+ void setBrightness(int v){brightness=v;}
+ int width(){return 1280;} int height(){return 720;}
+
+};
+struct M5Canvas:Display {
+ M5Canvas(Display*){} void setColorDepth(int){} void setPsram(bool){}
+ void* createSprite(int,int){return this;} void deleteSprite(){} void pushSprite(int,int){}
+};
+struct TouchDetail { int x,y; bool wasPressed(){return true;} };
+struct Touch { TouchDetail t; int getCount(){return 1;} TouchDetail getDetail(){return t;} };
+struct {::Display Display; ::Touch Touch;} M5;
+constexpr uint16_t TFT_BLACK=0,TFT_WHITE=65535;
+bool connected=true,haveBytes=true;
+uint32_t lastRx=100,now=100;
+uint32_t millis(){return now;}
+hpepoch::Epoch hpEpoch;
+struct Fix {bool received=false,valid=false;int quality=0,sats=0;double lat=NAN,lon=NAN,h=NAN,hdop=NAN,acc=NAN,vacc=NAN,speed=NAN;uint32_t stamp=0;};
+Fix pvt,gga;
+FixTime fixTime;
+SatelliteView satelliteView;
+char shown[12][170]{},linkText[96]{};
+uint32_t bytesRx=0,nmeaCount=0,ubxCount=0,rmcStamp=0;
+double rmcSpeed=NAN;bool rmcSeen=false;
+constexpr int NET_STREAM=1;
+std::atomic<int> netState{0},csq{0};
+std::atomic<uint32_t> lastSentAt{0},rtcmFrames{0},lastRtcmType{0},rtcmSentFrames{0},rtcmSentBytes{0},rtcmBadCrc{0},rtcmDropped{0},txErrors{0};
+const char* fixName(int q){return q==4?"FIX":q==5?"FLOAT":"NO FIX";}
+const char* netStateName(int){return "TEST";}
+void drawDiagnostic(){}
+#include "RainData.h"
+namespace rain { static Job last{}; Status submit(Job j){last=j;return Status::NoAppId;} bool poll(Reply&){return false;} }
+#include "BleKeyInput.h"
+namespace blekey { Snapshot snapshot(){return {State::Ready,-1};} }
+#include "Dashboard.h"
+#include "Guidance.h"
+static void tap(int x,int y){M5.Touch.t={x,y};gnav::touch();gnav::draw();}
+static void key(int k){int idx=(7-k)/3; // use actual layout mapping
+ for(int i=0;i<9;i++)if(touchkeys::keyForIndex(i)==k){auto r=touchkeys::button(i,gnav::fullMeter);tap(r.x+r.w/2,r.y+r.h/2);return;}
+ (void)idx;assert(false);
+}
+static void fix(double lat,double lon,bool floating=false,double speed=0,double course=0,double headAcc=5){
+ hpEpoch.pvt={true,!floating,now,now,speed,course,floating,headAcc};
+ hpEpoch.hp={true,true,now,now,lat,lon,0,.01,.02};
+ hpEpoch.pair={true,hpEpoch.pvt,hpEpoch.hp};lastRx=now;
+}
+int main(){
+ drawDashboard();assert(!strcmp(dash::cache[32].text,"--:--:--"));
+ M5.Touch.t={700,25};dashboardTouch();drawDashboard();assert(dash::nightMode&&M5.Display.brightness==theme::night.brightness);
+ dashboardTouch();drawDashboard();assert(!dash::nightMode&&M5.Display.brightness==theme::day.brightness);
+ M5.Touch.t={900,25};dashboardTouch();assert(guidanceMode);
+ fix(35,136.9);gnav::draw();assert(gnav::lineAB.widthCm==193);
+ // Normal-sized work selector: cancel, switch to planter (forced Plant), then restore tractor.
+ tap(200,25);assert(profilepopup::show);tap(100,150);assert(profilepopup::pending.operation==workprofile::Plant);
+ tap(150,665);assert(!profilepopup::show&&gnav::selected.machine==workprofile::YanmarWheel);
+ tap(200,25);tap(100,150);tap(1100,665);
+ assert(!profilepopup::show&&gnav::selected.machine==workprofile::Planter&&gnav::lineAB.widthCm==180);
+ tap(200,25);tap(100,318);tap(1100,665);
+ assert(gnav::selected.machine==workprofile::YanmarWheel&&gnav::lineAB.widthCm==193);
+ key(7);assert(gnav::lineAB.hasA);
+ now+=200;fix(35.0003,136.9);key(8);assert(gnav::lineAB.hasB);
+ tap(640,360);assert(gnav::fullMeter);
+ key(5);assert(gnav::lineAB.widthCm==386&&gnav::fullMeter);
+ key(5);assert(gnav::lineAB.widthCm==386);
+ key(2);assert(rainpopup::show&&gnav::lineAB.offsetM==0&&rain::last.lat==35.0003);tap(1140,40);assert(!rainpopup::show&&gnav::fullMeter);
+ key(1);assert(std::abs(gnav::lineAB.offsetM+1.93)<1e-9);
+ key(6);assert(gnav::lineAB.reverse);
+ key(9);assert(std::abs(gnav::lineAB.solve(gnav::live(now).pos).errorTravel)<.001);
+ key(3);assert(gnav::fullMeter&&gnav::lineAB.widthCm==386&&fieldpopup::show);assert(sdfields::selection.machine==workprofile::YanmarWheel&&sdfields::selection.operation==workprofile::Till1);
+ assert(fieldpopup::result.status==fields::Status::Found&&fieldpopup::abLoaded);
+ assert(gnav::lineAB.a.lat==35.00001&&gnav::lineAB.b.lat==35.00031&&!gnav::lineAB.reverse&&!gnav::lineAB.locked&&gnav::lineAB.offsetM==-.15);
+ key(4);assert(gnav::lineAB.widthCm==386&&fieldpopup::show);
+ tap(640,465);assert(!fieldpopup::show&&gnav::fullMeter);
+ key(3);assert(fieldpopup::abLoaded&&gnav::lineAB.offsetM==-.15);tap(640,465);
+ sdfields::outsideSign=1;key(3);assert(fieldpopup::abLoaded&&gnav::lineAB.offsetM==.15);tap(640,465);
+ sdfields::outsideSign=0;key(3);assert(!fieldpopup::abLoaded&&gnav::lineAB.offsetM==.15);tap(640,465);
+ sdfields::outsideSign=-1;
+ tap(100,25);assert(dash::nightMode&&gnav::fullMeter&&M5.Display.brightness==theme::night.brightness);
+ tap(1094,350);assert(gnav::fullMeter); // gap
+ tap(1130,675);assert(!gnav::fullMeter);
+ tap(1175,85);assert(gnav::showDebug);
+ key(4);assert(gnav::lineAB.widthCm==386); // hidden keys
+ tap(1175,85);assert(!gnav::showDebug);
+ key(4);assert(gnav::lineAB.widthCm==193);
+ tap(50,630);assert(gnav::lineAB.widthCm==183);
+ tap(260,630);assert(gnav::lineAB.widthCm==182);
+ tap(470,630);assert(gnav::lineAB.widthCm==183);
+ tap(680,630);assert(gnav::lineAB.widthCm==193);
+ tap(500,25);assert(!dash::nightMode&&!gnav::fullMeter);
+ // FLOAT guidance remains live but can't overwrite A/B or zero.
+ now+=200;fix(35.00015,136.900003,true);gnav::draw();
+ assert(gnav::live(now).usable&&!gnav::live(now).fix&&gnav::lineAB.solve(gnav::live(now).pos).valid);
+ double shift=gnav::lineAB.offsetM;key(9);assert(gnav::lineAB.offsetM==shift);
+ key(7);assert(gnav::lineAB.hasB&&!gnav::confirmKeyA);
+ tap(640,360);assert(gnav::fullMeter);key(2);assert(rainpopup::show&&gnav::lineAB.offsetM==shift);tap(1140,40);
+ tap(1130,675);assert(!gnav::fullMeter);
+
+ sdfields::abValid=false;double savedLat=gnav::lineAB.a.lat;key(3);
+ assert(fieldpopup::show&&!fieldpopup::abLoaded&&gnav::lineAB.a.lat==savedLat);tap(640,465);
+ sdfields::abValid=true;sdfields::matches=2;key(3);
+ assert(!fieldpopup::abLoaded&&gnav::lineAB.a.lat==savedLat);tap(640,465);
+ // Automatic direction in model/UI, including FLOAT, no change to AB/width/shift.
+ sdfields::matches=1;
+ auto original=gnav::lineAB;
+ for(int i=0;i<3;i++){now+=200;fix(35.00015,136.900003,true,3,0);gnav::draw();}
+ assert(gnav::direction.confirmed==1&&!gnav::lineAB.reverse);
+ key(6);assert(gnav::lineAB.reverse&&gnav::direction.manual);
+ for(int i=0;i<4;i++){now+=200;fix(35.00015,136.900003,true,3,0);gnav::draw();}
+ assert(gnav::lineAB.reverse&&gnav::direction.manual);
+ key(6);assert(!gnav::lineAB.reverse&&!gnav::direction.manual);
+ for(int i=0;i<3;i++){now+=200;fix(35.00015,136.900003,true,3,180);gnav::draw();}
+ assert(gnav::lineAB.reverse&&!gnav::direction.manual);
+ assert(gnav::lineAB.offsetM==original.offsetM&&gnav::lineAB.widthCm==original.widthCm&&gnav::lineAB.a.lat==original.a.lat&&gnav::lineAB.b.lat==original.b.lat);
+ now+=1000;key(3);assert(fieldpopup::show&&fieldpopup::result.status==fields::Status::NoPosition);tap(640,465);assert(!fieldpopup::show);key(7);assert(gnav::lineAB.hasB); // stale
+ fix(35,136.9);key(7);assert(gnav::lineAB.hasB);key(7);assert(!gnav::lineAB.hasB);
+ // Select from full meter without losing A/B; verify all settings still active, width default.
+ tap(640,360);assert(gnav::fullMeter);
+ tap(1140,25);assert(profilepopup::show);tap(120,400); // Yanmar Delta
+ tap(800,112+4*67+20);tap(1100,663);
+ assert(gnav::selected.machine==workprofile::YanmarDelta&&gnav::selected.operation==workprofile::FinishPuddle&&gnav::lineAB.widthCm==375&&!gnav::lineAB.doubleWidth);
+ fix(35,136.9);key(3);assert(sdfields::selection.machine==workprofile::YanmarDelta&&sdfields::selection.operation==workprofile::FinishPuddle);tap(640,465);
+ // Simulate a restart: work profile (not temporary width adjustments) is saved.
+ gnav::selected={};gnav::lineAB=abnav::Line{};gnav::profileInitialized=false;gnav::initProfile();
+ assert(gnav::selected.machine==workprofile::YanmarDelta&&gnav::selected.operation==workprofile::FinishPuddle&&gnav::lineAB.widthCm==375);
+ // Physical BLE keys use the same state and guards, with explicit 1/2 remapping.
+ using K=blekey::Key;
+ auto press=[](K k){physicalKey(k);draw();};
+ // Start with full-screen guidance and fresh RTK.
+ fix(35,136.9);press(K::N7);assert(gnav::lineAB.hasA);
+ now+=200;fix(35.0003,136.9);press(K::N8);assert(gnav::lineAB.hasB);
+ press(K::N5);assert(gnav::lineAB.widthCm==750);
+ press(K::N1);assert(rainpopup::show);
+ auto offset=gnav::lineAB.offsetM;
+ press(K::N2);assert(rainpopup::show&&gnav::lineAB.offsetM==offset);
+ press(K::Enter);assert(!rainpopup::show);
+ press(K::N2);assert(std::abs(gnav::lineAB.offsetM-offset+3.75)<1e-9);
+ press(K::N3);assert(fieldpopup::show&&sdfields::selection.machine==workprofile::YanmarDelta);
+ press(K::N4);assert(fieldpopup::show&&gnav::lineAB.widthCm==750);
+ press(K::Enter);assert(!fieldpopup::show);
+ press(K::N4);assert(gnav::lineAB.widthCm==375);
+ press(K::N6);assert(gnav::lineAB.reverse);
+ press(K::N9);assert(std::abs(gnav::lineAB.solve(gnav::live(now).pos).errorTravel)<.001);
+ bool wasFull=gnav::fullMeter;press(K::N0);assert(gnav::fullMeter!=wasFull);
+ if(!gnav::fullMeter)press(K::N0);
+ press(K::Enter);assert(!gnav::fullMeter);
+ tap(200,25);assert(profilepopup::show);
+ press(K::N3);assert(profilepopup::show&&!fieldpopup::show);
+ press(K::Enter);assert(!profilepopup::show);
+ // Dashboard ignores work actions, 0 enters guidance.
+ guidanceMode=false;dash::initialized=false;draw();press(K::N3);assert(!guidanceMode&&!fieldpopup::show);
+ press(K::N0);assert(guidanceMode);
+ // A/B safeguards still hold when no new GNSS input arrives.
+ now+=1500;auto a=gnav::lineAB.a;press(K::N7);assert(gnav::lineAB.a.lat==a.lat&&gnav::lineAB.hasB);
+ // v070: Tab cycle, explicit Night/Day, including repeated keys and modals.
+ auto savedLine=gnav::lineAB;
+ guidanceMode=false;dash::diagnostic=false;gnav::fullMeter=true;
+ dash::initialized=false;draw();
+ press(K::Tab);assert(guidanceMode&&!gnav::fullMeter&&dash::cache[32].valid);
+ press(K::Tab);assert(guidanceMode&&gnav::fullMeter&&dash::cache[32].valid);
+ // Meter repaint invalidates and redraws the time even if the second is unchanged.
+ gnav::meterDirty=true;gnav::renderMeter(gnav::lineAB.solve(gnav::live(now).pos),"TEST",false);
+ assert(!dash::cache[32].valid);gnav::draw();assert(dash::cache[32].valid);
+
+ press(K::Tab);assert(!guidanceMode&&dash::diagnostic&&!gnav::meterReady&&dash::cache[32].valid);
+ press(K::Night);assert(dash::nightMode&&M5.Display.brightness==theme::night.brightness&&dash::diagnostic);
+ press(K::Night);assert(dash::nightMode);
+ press(K::Day);assert(!dash::nightMode&&M5.Display.brightness==theme::day.brightness);
+ press(K::Day);assert(!dash::nightMode);
+ press(K::Tab);assert(!guidanceMode&&!dash::diagnostic);
+ press(K::Tab);assert(guidanceMode&&!gnav::fullMeter);
+ press(K::Night);assert(dash::nightMode&&!gnav::fullMeter);
+ press(K::Tab);assert(gnav::fullMeter&&dash::nightMode);
+ press(K::Day);assert(!dash::nightMode&&gnav::fullMeter);
+ tap(1140,25);assert(profilepopup::show);
+ auto pending=profilepopup::pending;
+ press(K::Tab);assert(profilepopup::show&&gnav::fullMeter);
+ press(K::Night);assert(profilepopup::show&&dash::nightMode&&profilepopup::pending.machine==pending.machine&&profilepopup::pending.operation==pending.operation);
+ press(K::Enter);assert(!profilepopup::show);
+ press(K::N1);assert(rainpopup::show);
+ auto token=rainpopup::token;
+ press(K::Day);assert(rainpopup::show&&!dash::nightMode&&rainpopup::token==token);
+ press(K::Tab);assert(rainpopup::show);
+ press(K::Enter);assert(!rainpopup::show);
+ press(K::N3);assert(fieldpopup::show);
+ auto ft=fieldpopup::token;
+ press(K::Night);assert(fieldpopup::show&&dash::nightMode&&fieldpopup::token==ft);
+ press(K::Tab);assert(fieldpopup::show);
+ press(K::Enter);assert(!fieldpopup::show);
+ assert(gnav::lineAB.a.lat==savedLine.a.lat&&gnav::lineAB.b.lat==savedLine.b.lat&&gnav::lineAB.widthCm==savedLine.widthCm);
+ press(K::Tab);assert(!guidanceMode&&dash::diagnostic);
+ press(K::Tab);assert(!guidanceMode&&!dash::diagnostic);
+ draw();puts("Mock dashboard/guidance: Tab cycle, direct Day/Night, modal preservation, existing controls PASS");
+}
