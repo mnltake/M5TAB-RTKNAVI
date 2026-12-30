@@ -204,7 +204,7 @@ static void toggleFullMeter(){
 static void physicalKey(blekey::Key k){
   using K=blekey::Key;
   if(!initialized&&!coverpopup::show)return;
-  if(coverpopup::show){if(k==K::Enter){coverpopup::close();initialized=false;meterDirty=true;}return;}
+  if(coverpopup::show){if(k==K::Enter||k==K::Map){coverpopup::close();initialized=false;dash::initialized=false;meterDirty=true;}return;}
   if(profilepopup::show){
     if(k==K::Enter){profilepopup::close();initialized=false;meterDirty=true;}
     return;
@@ -226,7 +226,7 @@ static void touch(){
   if(!M5.Touch.getCount())return;
   auto t=M5.Touch.getDetail();if(!t.wasPressed())return;
   if(!initialized&&!coverpopup::show)return;
-  if(coverpopup::show){coverpopup::touch(t.x,t.y,selected,millis());if(!coverpopup::show){initialized=false;meterDirty=true;}return;}
+  if(coverpopup::show){coverpopup::touch(t.x,t.y,selected,millis());if(!coverpopup::show){initialized=false;dash::initialized=false;meterDirty=true;}return;}
   if(profilepopup::show){
     auto a=profilepopup::touch(t.x,t.y);
     if(a==profilepopup::Action::Apply){
@@ -594,7 +594,7 @@ static void draw(){
 // Tab cycles the four base screens. Modal dialogs stay open until their
 // existing close/cancel actions; pending settings and SHP results are not lost.
 static void nextScreen(){
-  if(guidanceMode&&(profilepopup::show||rainpopup::show||fieldpopup::show||coverpopup::show))return;
+  if(coverpopup::show||(guidanceMode&&(profilepopup::show||rainpopup::show||fieldpopup::show)))return;
   if(!guidanceMode){
     if(dash::diagnostic){dash::diagnostic=false;} // diagnostics -> dashboard
     else {guidanceMode=true;gnav::fullMeter=false;} // dashboard -> guidance
@@ -623,9 +623,21 @@ static void physicalKey(blekey::Key key){
   using K=blekey::Key;
   if(key==K::Tab){nextScreen();return;}
   if(key==K::Night||key==K::Day){physicalTheme(key==K::Night);return;}
+  if(coverpopup::show){gnav::physicalKey(key);return;}
+  if(key==K::Map){
+    // A map overlay preserves the current base screen and recording state.
+    // Do not cover an existing modal or abandon a pending SHP query.
+    if(profilepopup::show||rainpopup::show||fieldpopup::show)return;
+    gnav::initProfile();
+    gnav::confirmNew=gnav::confirmLoad=gnav::confirmKeyA=false;
+    coverpopup::open();return;
+  }
   if(guidanceMode)gnav::physicalKey(key);
-  // On dashboard/diagnostics, only 0 may enter guidance. No work actions.
+  // On dashboard/diagnostics, only 0 may enter guidance. No AB actions.
   else if(key==K::N0){guidanceMode=true;gnav::initialized=false;}
+}
+static void screenTouch(){
+  if(coverpopup::show||guidanceMode)gnav::touch();else dashboardTouch();
 }
 static void draw(){
   // Preserve original FIX-rate observation across both screens.
@@ -637,5 +649,6 @@ static void draw(){
   fixTime.sample(now,pu||ga,(pu||ga)&&v.valid&&v.quality==4);
   auto sample=gnav::live(now);
   coverpopup::grid.sample(sample.fix,sample.pos,sample.tow,now,sample.speed,gnav::lineAB.baseWidthCm,gnav::selected);
-  if(guidanceMode)gnav::draw();else drawDashboard();
+  if(coverpopup::show)coverpopup::draw(sample.fix,sample.pos,gnav::lineAB,gnav::selected,now);
+  else if(guidanceMode)gnav::draw();else drawDashboard();
 }

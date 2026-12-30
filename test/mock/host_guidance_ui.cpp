@@ -224,6 +224,31 @@ int main(){
  assert(gnav::lineAB.a.lat==savedLine.a.lat&&gnav::lineAB.b.lat==savedLine.b.lat&&gnav::lineAB.widthCm==savedLine.widthCm);
  press(K::Tab);assert(!guidanceMode&&dash::diagnostic);
  press(K::Tab);assert(!guidanceMode&&!dash::diagnostic);
+ // Map shortcut opens/closes from all four screens without changing the base.
+ press(K::Map);assert(coverpopup::show&&!guidanceMode&&!dash::diagnostic);
+ press(K::Tab);assert(coverpopup::show&&!guidanceMode&&!dash::diagnostic);
+ press(K::N0);assert(coverpopup::show&&!guidanceMode);
+ press(K::Map);assert(!coverpopup::show&&!guidanceMode&&!dash::diagnostic);
+ press(K::Tab);assert(guidanceMode&&!gnav::fullMeter);
+ press(K::Map);assert(coverpopup::show&&guidanceMode&&!gnav::fullMeter);
+ press(K::Map);assert(!coverpopup::show&&guidanceMode&&!gnav::fullMeter);
+ press(K::Tab);assert(gnav::fullMeter);
+ press(K::Map);assert(coverpopup::show&&gnav::fullMeter);
+ press(K::Enter);assert(!coverpopup::show&&gnav::fullMeter);
+ press(K::N1);assert(rainpopup::show);
+ press(K::Map);assert(!coverpopup::show&&rainpopup::show);
+ press(K::Enter);
+ press(K::N3);assert(fieldpopup::show);
+ press(K::Map);assert(!coverpopup::show&&fieldpopup::show);
+ press(K::Enter);
+ tap(1140,25);assert(profilepopup::show);
+ press(K::Map);assert(!coverpopup::show&&profilepopup::show);
+ press(K::Enter);
+ press(K::Tab);assert(!guidanceMode&&dash::diagnostic);
+ press(K::Map);assert(coverpopup::show&&!guidanceMode&&dash::diagnostic);
+ M5.Touch.t={1000,650};screenTouch();draw();
+ assert(!coverpopup::show&&!guidanceMode&&dash::diagnostic);
+ press(K::Tab);assert(!guidanceMode&&!dash::diagnostic);
  // Coverage screen uses the spare bottom-right cell, preserves the Tab cycle.
  press(K::N0);assert(guidanceMode&&!gnav::fullMeter);
  fields::Result f;f.status=fields::Status::Found;f.matches=1;f.record=42;strcpy(f.lot,"TEST MAP");
@@ -234,7 +259,7 @@ int main(){
  tap(1000,450);assert(coverpopup::grid.recording);
  press(K::Tab);assert(coverpopup::show);
  press(K::Day);assert(coverpopup::show);
- press(K::Enter);assert(!coverpopup::show&&coverpopup::grid.recording);
+ press(K::Map);assert(!coverpopup::show&&coverpopup::grid.recording);
  now+=200;fix(35.00002,136.90002,false,3.6);draw();
  now+=200;fix(35.000022,136.90002,false,3.6);draw();
  assert(coverpopup::grid.worked>0);
@@ -251,7 +276,7 @@ int main(){
  tap(1160,630);assert(coverpopup::show);
  tap(1000,450);assert(coverpopup::armed&&!coverpopup::grid.recording);
  coverpopup::serviceSwitch(true,now,gnav::selected);assert(coverpopup::grid.recording);
- tap(1000,650);assert(!coverpopup::show&&coverpopup::armed);
+ press(K::Map);assert(!coverpopup::show&&coverpopup::armed&&coverpopup::grid.recording);
  now+=200;fix(35.00002,136.90002,false,3.6);coverpopup::serviceSwitch(true,now,gnav::selected);draw();
  now+=200;fix(35.000022,136.90002,false,3.6);coverpopup::serviceSwitch(true,now,gnav::selected);draw();
  assert(coverpopup::grid.worked>0);

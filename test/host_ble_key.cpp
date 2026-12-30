@@ -26,6 +26,11 @@ int main(){
         assert(d.feed(a,8)==expected);assert(d.feed(a,8)==Key::None);
         assert(logical(expected)==0);
     }
+    for(auto code:{uint8_t(0x63),uint8_t(0x37)}){
+        a[2]=0;d.feed(a,8);a[2]=code;
+        assert(d.feed(a,8)==Key::Map);assert(d.feed(a,8)==Key::None);
+        assert(logical(Key::Map)==0);
+    }
     Event e{Key::N3,100,4};assert(fresh(e,600,4));assert(!fresh(e,601,4));assert(!fresh(e,100,5));
     e.stamp=0xfffffff0;assert(fresh(e,10,4));
 }

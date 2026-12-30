@@ -400,7 +400,7 @@ void loop(){
     for(size_t i=0;i<pendingCount;i++)inspectDevice(pending[i]);
     pendingCount=0;serviceUSB();
   }else delay(50);
-  if(guidanceMode)gnav::touch();else dashboardTouch();
+  screenTouch();
   // Only the main loop operates UI/GNSS state. At most one fresh physical key per cycle.
   blekey::Event event;
   if(blekey::poll(event)){

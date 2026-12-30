@@ -1,5 +1,9 @@
 # Tab5 X20P RTK Dashboard v0.8.0-dev
 
+## v0.8.0-dev: テンキー . で作業マップ
+
+ELECOMの小数点キー（HID 0x63、通常のピリオド 0x37にも対応）で作業済み範囲マップを表示。Dashboard / Guidance / Guidance Fullscreen / Diagnostics のどの画面でも開き、もう一度 . または Enter / RETURN で元の画面に戻る。表示切替でARMや記録状態は変更しない。Rain・SHP・作業設定の表示中は . を無視し、保留中の処理を維持する。Tabの4画面切替は従来通り（マップ表示中は無効）。実機のHIDコード・SDKビルドは要確認。
+
 ## v0.8.0-dev: 画面180°回転 / Ext.Port1 作業機昇降スイッチ（GPIO49 / GPIO50）
 
 従来の横画面を180°回転（rotation 1 → 3、fallback 0 → 2）。画面全体を回転させ、既存のM5Unifiedタッチ座標変換を使用する。個別の座標反転は加えない。AB線の左右判定・地図の北上固定は変更しない。
@@ -36,8 +40,8 @@ SHP検索の結果・一時領域とGUI受信結果をタスク専用static領�
 ## v0.8.0-dev: 作業済み範囲のマッピング（初期実験版）
 
 1. Guidance で圃場内から SHP を押す。従来の圃場検索・AB登録・履歴送信は維持。
-2. SHPを閉じ、通常 Guidance の右下 WORK MAP を押す（旧幅表示セル）。
-3. START で手動記録開始。STOP で停止。RETURN / BLE Enter で元の画面へ戻る。
+2. SHPを閉じ、通常 Guidance の右下 WORK MAP を押す（旧幅表示セル）、またはテンキーの . を押す。
+3. START で手動記録開始。STOP で停止。RETURN / BLE Enter / . で元の画面へ戻る。
 4. START中は通常のガイダンスや Dashboard に戻っても記録する。Tabの4画面切替は従来通り（マップ表示中は閉じてから）。
 5. CLEAR MAP は4秒以内の2回タップで消去。別圃場へ切替時は記録を停止し、既存作業済み範囲がある場合は消去してから SHP を再実行する。作業種類・機械を変えた場合も消去後に新しいセッションを開始する。
 
