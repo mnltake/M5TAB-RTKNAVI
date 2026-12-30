@@ -112,7 +112,7 @@ static bool begin(LogSubmit submit=nullptr){
  submitLog=submit;
  requests=xQueueCreate(1,sizeof(Request));responses=xQueueCreate(1,sizeof(Response));
  if(!requests||!responses){if(requests)vQueueDelete(requests);if(responses)vQueueDelete(responses);requests=responses=nullptr;return false;}
- started=xTaskCreate(task,"shp_sd",8192,nullptr,1,nullptr)==pdPASS;
+ started=xTaskCreate(task,"shp_sd",16384,nullptr,1,nullptr)==pdPASS;
  if(!started){vQueueDelete(requests);vQueueDelete(responses);requests=responses=nullptr;}
  return started;
 }

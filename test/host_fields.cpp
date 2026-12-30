@@ -69,6 +69,8 @@ int main(int argc,char**argv){
  setNumber(attrs,db,db.alat,35);setNumber(attrs,db,db.alon,136);
  setNumber(attrs,db,db.blat,35.0003);setNumber(attrs,db,db.blon,136);
  auto r=query(shape,attrs,{136.0001,35.0001});assert(r.abValid&&r.outsideSign==-1);
+ assert(r.map.count==5&&r.map.parts==1&&r.map.starts[1]==5&&r.map.origin.lat==35);
+ assert(r.map.vertices[1].e>30&&r.map.vertices[2].n>30);
  abnav::Line line;assert(line.setA({r.alat,r.alon})&&line.setB({r.blat,r.blon}));
  line.offsetM=r.outsideSign*SHP_OFFSET_M;
  // At original boundary guidance error must be +15 cm (line is west/outside).

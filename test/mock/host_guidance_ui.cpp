@@ -222,5 +222,24 @@ int main(){
  assert(gnav::lineAB.a.lat==savedLine.a.lat&&gnav::lineAB.b.lat==savedLine.b.lat&&gnav::lineAB.widthCm==savedLine.widthCm);
  press(K::Tab);assert(!guidanceMode&&dash::diagnostic);
  press(K::Tab);assert(!guidanceMode&&!dash::diagnostic);
+ // Coverage screen uses the spare bottom-right cell, preserves the Tab cycle.
+ press(K::N0);assert(guidanceMode&&!gnav::fullMeter);
+ fields::Result f;f.status=fields::Status::Found;f.matches=1;f.record=42;strcpy(f.lot,"TEST MAP");
+ f.map.origin={35,136.9};f.map.parts=1;f.map.count=5;f.map.starts[1]=5;
+ fields::MapVertex verts[]={{0,0},{20,0},{20,20},{0,20},{0,0}};
+ memcpy(f.map.vertices,verts,sizeof(verts));assert(coverpopup::grid.load(f));
+ tap(1160,630);assert(coverpopup::show);
+ tap(1000,450);assert(coverpopup::grid.recording);
+ press(K::Tab);assert(coverpopup::show);
+ press(K::Day);assert(coverpopup::show);
+ press(K::Enter);assert(!coverpopup::show&&coverpopup::grid.recording);
+ now+=200;fix(35.00002,136.90002,false,3.6);draw();
+ now+=200;fix(35.000022,136.90002,false,3.6);draw();
+ assert(coverpopup::grid.worked>0);
+ tap(1160,630);assert(coverpopup::show);
+ tap(1000,450);assert(!coverpopup::grid.recording);
+ tap(1000,510);assert(coverpopup::grid.worked>0);
+ tap(1000,510);assert(!coverpopup::grid.worked);
+ tap(1000,650);assert(!coverpopup::show);
  draw();puts("Mock dashboard/guidance: Tab cycle, direct Day/Night, modal preservation, existing controls PASS");
 }

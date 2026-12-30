@@ -17,12 +17,23 @@ inline bool geoPoint(double lat,double lon,Point& p){
  p={lon,lat};return true;
 }
 enum class Status:uint8_t { Idle,Searching,Found,Outside,NoPosition,NoSD,FileMissing,BadFilesystem,BadEPSG,BadData,IOError,Busy };
+// Bounded geometry for coverage mapping. Oversized geometry does not
+// prevent the established SHP/AB/history lookup from succeeding.
+struct MapVertex {float e=0,n=0;};
+struct MapGeometry {
+ static constexpr unsigned MaxVertices=256,MaxParts=64;
+ abnav::Geo origin{};
+ uint16_t count=0,parts=0;
+ uint16_t starts[MaxParts+1]{};
+ MapVertex vertices[MaxVertices]{};
+};
 struct Result {
   Status status=Status::Idle;
   uint32_t record=0,matches=0;
   char lot[128]{}; // UTF-8
   char area[32]{}; // original DBF numeric attribute
   double alat=0,alon=0,blat=0,blon=0;
+  MapGeometry map{};
   bool abValid=false;
   int8_t outsideSign=0; // + right, - left of A->B; 0 = ambiguous/unavailable
 };
@@ -151,6 +162,28 @@ inline bool determineOutside(Reader& shp,uint32_t base,uint32_t parts,uint32_t p
  }
  hit.outsideSign=sign;return true;
 }
+inline bool readMapGeometry(Reader& shp,uint32_t base,uint32_t parts,uint32_t pts,MapGeometry& out){
+ if(parts>MapGeometry::MaxParts||pts>MapGeometry::MaxVertices)return true;
+ uint32_t xy=base+44+parts*4;
+ uint8_t b[16];if(!shp.read(xy,b,16))return false;
+ abnav::Geo origin{leDouble(b+8),leDouble(b)};
+ if(!abnav::coordOk(origin))return true;
+ out.origin=origin;
+ for(uint32_t j=0;j<parts;j++){
+  if(!shp.read(base+44+4*j,b,4))return false;
+  out.starts[j]=uint16_t(le32(b));
+ }
+ out.starts[parts]=uint16_t(pts);
+ for(uint32_t i=0;i<pts;i++){
+  if(!shp.read(xy+16*i,b,16))return false;
+  abnav::Geo p{leDouble(b+8),leDouble(b)};
+  if(!abnav::coordOk(p))return true;
+  auto v=abnav::local(origin,p);
+  if(!std::isfinite(v.e)||!std::isfinite(v.n)||hypot(v.e,v.n)>abnav::MAX_RANGE)return true;
+  out.vertices[i]={float(v.e),float(v.n)};
+ }
+ out.parts=uint16_t(parts);out.count=uint16_t(pts);return true;
+}
 // Even-odd rule handles multipart polygons and holes irrespective of winding.
 // Read points only for records whose bounding rectangle contains the query.
 inline Result query(Reader& shp,Reader& dbf,Point p){
@@ -190,7 +223,7 @@ inline Result query(Reader& shp,Reader& dbf,Point p){
    }
    if(inside||boundary){
     Result hit;bool deleted=false;if(!getAttr(dbf,d,row,hit,deleted))return out;
-    if(!deleted){if(!out.matches){if(!determineOutside(shp,base,parts,pts,hit))return out;out=hit;out.record=row+1;out.status=Status::BadData;}++out.matches;}
+    if(!deleted){if(!out.matches){if(!determineOutside(shp,base,parts,pts,hit)||!readMapGeometry(shp,base,parts,pts,hit.map))return out;out=hit;out.record=row+1;out.status=Status::BadData;}++out.matches;}
    }
   }
   ++row;
