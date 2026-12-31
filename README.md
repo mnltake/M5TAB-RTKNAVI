@@ -1,4 +1,15 @@
-# Tab5 X20P RTK Dashboard v0.7.3
+# Tab5 X20P RTK Dashboard v0.7.4
+
+## v0.7.4 Roller485-Lite physical needle (Ext.Port1)
+
+- Hardware-tested standalone v3: G0 SDA, G1 SCL, EXT5V, GND, 0x64 at 100 kHz.
+- Port A G53/54 remains Cat.M UART. G49 and G50 are untouched. No changes to configuration files, work-history, GNSS USB, or BLE.
+- Guidance / full-meter: same travel-relative error as the on-screen meter; physical range +/-30 cm = +/-90 degrees, saturated at endpoints. The display keeps its original +/-50 cm, +/-135 degree scale. Manual D, automatic turns, Zero, width, offset and SHP all affect the same source result.
+- 100 mA motor-loop current limit (not a guarantee of 5V supply current). A separate low-priority task updates the newest value at nominal 5Hz. Invalid/no AB or stale GNSS or exiting guidance disables motor output. The independent command freshness limit is 700 ms.
+- Status badge R:RUN (tracking), R:OFF (no valid guidance), R:INI (initializing), R:-- (absent/disabled), R:ERR (fault). If STOP cannot be confirmed, unplug motor power if unsafe; a disconnected I2C cable cannot guarantee a stop. Faults latch until reboot; no automatic re-enable after communication errors. An absent device at boot does not prevent navigation; reboot after connecting it.
+- Before powering up, manually align the unpowered physical needle with the center mark, and keep it clear of obstructions. Startup readback is used as zero, as in the verified standalone test. Zero on the existing keypad adjusts the AB reference, not the mechanical origin. To invert the physical rotation independently, set POLARITY=-1 in RollerNeedle.h.
+- Test without a pointer first, with the motor unloaded; verify Cat.M+GNSS+Roller supply voltage and current concurrently before field use. Do not connect HVIN to the motor. SDA/SCL must be 3.3V logic. To disable the feature at compile time set -DRTK_ENABLE_ROLLER=0.
+- Test pure geometry / boundaries / freshness on PC: `g++ -std=c++17 tests/test_roller_needle.cpp -o test_roller_needle && ./test_roller_needle` (Windows: use g++ and .exe). Integrated target build and hardware test still required.
 
 ## Git management
 
