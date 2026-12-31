@@ -1,6 +1,7 @@
 #pragma once
 #include "WorkCoverage.h"
 #include "WorkSwitch.h"
+#include "WorkHistoryData.h"
 // Main/UI task only. Separate full-screen view; existing Tab cycle unchanged.
 namespace coverpopup {
 static coverage::Grid grid;
@@ -12,10 +13,62 @@ static bool gpioMode=false,armed=false;
 static uint32_t debounceMs=100;
 static worksw::Debounce workInput;
 static workprofile::Selection armProfile{};
+static bool session=false;
+static uint32_t sessionAt=0,sessionSegments=0;
+static double sessionArea=0;
+static workprofile::Selection sessionProfile{};
+struct EndItem{uint32_t token=0;int64_t stamp=0;workprofile::Selection profile{};char lot[128]{};worklog::Summary summary{};};
+static EndItem pendingEnd[4];
+static unsigned endHead=0,endCount=0,endDropped=0;
+static uint32_t endToken=0,endAttempt=0;
+static int64_t lastEndStamp=0;
+static bool endInFlight=false,endWait=false;
+static worklog::Status endStatus=worklog::Status::None;
+static void beginSession(workprofile::Selection s){
+ session=true;sessionAt=millis();sessionSegments=grid.workSegments;sessionArea=grid.area();sessionProfile=s;
+}
+static void finishSession(){
+ if(!session)return;
+ session=false;
+ if(grid.workSegments==sessionSegments||!grid.ready)return;
+ if(endCount==4){++endDropped;endStatus=worklog::Status::QueueFull;dirty=true;return;}
+ int64_t stamp=worklog::nowMs();
+ if(!stamp){++endDropped;endStatus=worklog::Status::NoTime;dirty=true;return;}
+ if(stamp<=lastEndStamp)stamp=lastEndStamp+1;
+ lastEndStamp=stamp;
+ auto& item=pendingEnd[(endHead+endCount)%4];item=EndItem{};
+ item.token=++endToken;item.stamp=stamp;item.profile=sessionProfile;
+ snprintf(item.lot,sizeof(item.lot),"%s",grid.lot);
+ item.summary={grid.fieldArea(),grid.area(),grid.overlapArea(),
+  (std::max)(0.0,grid.area()-sessionArea),(millis()-sessionAt)/1000};
+ if(endCount++==0)endWait=false;
+ dirty=true;
+}
+static void serviceEnd(uint32_t now){
+ if(session&&!gpioMode&&!grid.recording)finishSession();
+ worklog::Reply reply;
+ while(worklog::pollEnd(reply)){
+  if(!endCount||!endInFlight||reply.token!=pendingEnd[endHead].token)continue;
+  endInFlight=false;endStatus=reply.status;dirty=true;
+  if(reply.status==worklog::Status::Sent){
+   endHead=(endHead+1)%4;--endCount;endWait=false;
+  }else{endWait=true;endAttempt=now;}
+ }
+ if(!endCount||endInFlight||(endWait&&now-endAttempt<30000))return;
+ auto& item=pendingEnd[endHead];
+ endStatus=worklog::submitEnd(item.token,item.lot,item.stamp,item.profile,item.summary);
+ dirty=true;
+ if(endStatus==worklog::Status::Pending){endInFlight=true;return;}
+ // Offline, queue-full and ambiguous HTTP responses retry with exactly
+ // the same series/timestamp/value (InfluxDB point identity is unchanged).
+ if(endStatus==worklog::Status::Offline||endStatus==worklog::Status::QueueFull||endStatus==worklog::Status::Failed){
+  endWait=true;endAttempt=now;
+ }else{++endDropped;endHead=(endHead+1)%4;--endCount;endWait=false;}
+}
 static bool profileOK(workprofile::Selection s){
  return workprofile::valid(s)&&(!grid.profileSet||(grid.profile.machine==s.machine&&grid.profile.operation==s.operation));
 }
-static void disarm(){armed=false;grid.pause();dirty=true;}
+static void disarm(){finishSession();armed=false;grid.pause();dirty=true;}
 static void configureSwitch(bool enabled,uint32_t debounce){
  disarm();gpioMode=enabled;debounceMs=debounce;workInput.reset();
 }
@@ -33,10 +86,10 @@ static bool serviceSwitch(bool down,uint32_t now,workprofile::Selection s){
  return changed;
 }
 static void toggleRecord(workprofile::Selection s){
- if(!gpioMode){if(grid.recording)grid.pause();else grid.start(s);return;}
+ if(!gpioMode){if(grid.recording){finishSession();grid.pause();}else if(grid.start(s))beginSession(s);return;}
  if(armed){disarm();return;}
  if(grid.ready&&!grid.needsField&&profileOK(s)){
-  armed=true;armProfile=s;grid.pause();
+  armed=true;armProfile=s;grid.pause();beginSession(s);
  }
 }
 static void open(){show=true;dirty=true;confirmClear=false;lastDraw=0;canvas.setColorDepth(16);canvas.setPsram(true);sprite=canvas.createSprite(840,600)!=nullptr;}
@@ -72,10 +125,10 @@ static void plot(Surface& d,int ox,int oy,bool fixed,abnav::Geo pos,const abnav:
   if(h<=0)continue;
   for(int x=0;x<grid.nx;){
    if(!grid.in(x,y)){++x;continue;}
-   bool done=grid.done(x,y);int end=x+1;
-   while(end<grid.nx&&grid.in(end,y)&&grid.done(end,y)==done)++end;
+   int paint=grid.paint(x,y);int end=x+1;
+   while(end<grid.nx&&grid.in(end,y)&&grid.paint(end,y)==paint)++end;
    int px=xx(grid.x0+x*grid.cell),w=xx(grid.x0+end*grid.cell)-px;
-   if(w>0)d.fillRect(px,py,w,h,done?0x44E8:0x9CF3);
+   if(w>0)d.fillRect(px,py,w,h,paint==2?0xF800:paint==1?0x44E8:0x9CF3);
    x=end;
   }
  }
@@ -102,7 +155,7 @@ static void plot(Surface& d,int ox,int oy,bool fixed,abnav::Geo pos,const abnav:
    if(k%skip==0&&(!r.valid||k!=r.lane))drawPass(k,false);
   if(r.valid)drawPass(r.lane,true);
   if(skip>1){
-   char b[32];snprintf(b,sizeof(b),"PASS 1/%d",skip);label(d,ox+12,oy+8,b,2,DASH_MUTED);
+   char b[32];snprintf(b,sizeof(b),"LINES 1/%d",skip);label(d,ox+12,oy+8,b,2,DASH_MUTED);
   }
  }
  for(unsigned j=0;j<grid.shape.parts;j++){
@@ -130,15 +183,25 @@ static void draw(bool fixed,abnav::Geo pos,const abnav::Line& ab,workprofile::Se
  if(confirmClear&&now-clearAt>4000){confirmClear=false;dirty=true;}
  if(!dirty&&now-lastDraw<1000)return;
  auto& d=M5.Display;
- if(dirty){d.fillScreen(DASH_BG);label(d,20,18,"WORK COVERAGE",3,DASH_TEXT);}
+ if(dirty){d.fillScreen(DASH_BG);label(d,20,18,"WORK COVERAGE",3,DASH_TEXT);label(d,680,24,"RAM ONLY",2,DASH_MUTED);}
  if(sprite){plot(canvas,0,0,fixed,pos,ab);canvas.pushSprite(20,70);}
  else plot(d,20,70,fixed,pos,ab);
  d.fillRect(880,70,380,344,DASH_BG);
  d.setFont(&fonts::lgfxJapanGothic_24);d.setTextSize(1);d.setTextColor(DASH_TEXT);d.setCursor(900,78);
  char shortLot[128]{};unsigned n=0,glyph=0;while(grid.lot[n]&&glyph<13){unsigned char c=grid.lot[n];n+=c<128?1:c<224?2:c<240?3:4;++glyph;}memcpy(shortLot,grid.lot,n);
  d.print(grid.ready?shortLot:"圃場未選択");d.setCursor(900,112);d.print(workprofile::operationName(grid.profileSet?grid.profile.operation:s.operation));d.setFont(&fonts::Font0);
- char b[64];snprintf(b,sizeof(b),"FIELD %.2f a",grid.fieldArea()/100.0);label(d,900,160,b,3,DASH_TEXT);
+ char b[64];
+ coverage::PassFrame frame;
+ auto reading=fixed?ab.solve(pos):abnav::Result{};
+ if(grid.ready&&!grid.needsField&&frame.init(grid.shape,ab)){
+  auto c=frame.count(grid.shape,reading.valid,reading.lane);
+  if(c.number)snprintf(b,sizeof(b),"PASS %d/%d (AB%+d)",c.number,c.total,reading.lane);
+  else snprintf(b,sizeof(b),"PASS --/%d",c.total);
+ }else snprintf(b,sizeof(b),"PASS --/--");
+ label(d,900,136,b,2,DASH_CYAN);
+ snprintf(b,sizeof(b),"FIELD %.2f a",grid.fieldArea()/100.0);label(d,900,160,b,3,DASH_TEXT);
  snprintf(b,sizeof(b),"DONE  %.2f a",grid.area()/100.0);label(d,900,208,b,3,DASH_GREEN);
+ snprintf(b,sizeof(b),"OVERLAP %.2f a",grid.overlapArea()/100.0);label(d,900,237,b,2,DASH_RED);
  snprintf(b,sizeof(b),"%.1f %%",grid.percent());label(d,900,256,b,4,DASH_CYAN);
  d.fillRect(900,300,350,14,DASH_EDGE);int w=int(350*grid.percent()/100);if(w>0)d.fillRect(900,300,w,14,DASH_GREEN);
  snprintf(b,sizeof(b),"WIDTH %.2f m / GRID %.2f",ab.widthCm/100.0,grid.cell);label(d,900,332,b,2,DASH_MUTED);
@@ -146,13 +209,20 @@ static void draw(bool fixed,abnav::Geo pos,const abnav::Line& ab,workprofile::Se
  const char* status=grid.needsField?"RESELECT SHP":!grid.ready?"NO FIELD":!profileOk?"CLEAR TO CHANGE WORK":!grid.recording?(gpioMode?(armed?"WAIT IMPLEMENT DOWN":"DISARMED"):"STOPPED"):!fixed?"WAIT RTK FIX":grid.prevValid?"RECORDING":"WAIT MOVEMENT / INSIDE";
  label(d,900,370,status,2,grid.recording&&fixed&&grid.prevValid?DASH_GREEN:DASH_AMBER);
  button(900,420,350,gpioMode?(armed?"DISARM":"ARM"):(grid.recording?"STOP":"START"),armed||grid.recording||(grid.ready&&!grid.needsField&&profileOk));
- if(gpioMode){d.fillRect(900,558,350,40,DASH_BG);label(d,900,568,workInput.active?"SW DOWN / ON":"SW UP / OFF",2,workInput.active?DASH_GREEN:DASH_MUTED);}
+ d.fillRect(900,550,350,66,DASH_BG);
+ if(gpioMode)label(d,900,555,workInput.active?"SW DOWN / ON":"SW UP / OFF",2,workInput.active?DASH_GREEN:DASH_MUTED);
+ if(endDropped){snprintf(b,sizeof(b),"END LOST %u / WAIT %u",endDropped,endCount);label(d,900,582,b,2,DASH_RED);}
+ else if(endStatus!=worklog::Status::None||endCount){
+  snprintf(b,sizeof(b),"END %s (%u)",worklog::statusName(endStatus),endCount);
+  label(d,900,582,b,2,endStatus==worklog::Status::Sent?DASH_GREEN:DASH_AMBER);
+ }
  button(900,490,350,confirmClear?"CONFIRM CLEAR":"CLEAR MAP");
  button(900,622,350,"RETURN");
  d.fillRect(20,680,840,25,DASH_BG);
- label(d,20,683,"GRAY:FIELD GREEN:WORKED BLUE:PASS CYAN:CURRENT YELLOW:AB RAM ONLY",2,DASH_MUTED);
+ label(d,20,683,"GRAY:FIELD GREEN:DONE RED:OVERLAP BLUE:PASS CYAN:NOW YELLOW:AB",2,DASH_MUTED);
  dash::cache[32].valid=false;clockBadge(1000,18,240,DASH_BG,DASH_TEXT);
  dirty=false;lastDraw=now;
 }
 }
+
 

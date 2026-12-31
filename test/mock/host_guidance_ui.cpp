@@ -7,7 +7,11 @@
 #include "SatelliteView.h"
 #include "FieldQuery.h"
 #include "WorkHistoryData.h"
-namespace worklog {struct Reply{uint32_t token;Status status;}; int64_t nowMs(){return 1700000000000LL;} bool poll(Reply&){return false;}}
+namespace worklog {struct Reply{uint32_t token;Status status;}; int64_t nowMs(){return 1700000000000LL;} bool poll(Reply&){return false;}
+ static unsigned endCalls=0;static Summary lastSummary{};static bool endReady=false;static uint32_t endToken=0;
+ Status submitEnd(uint32_t token,const char*,int64_t,workprofile::Selection,const Summary& s){++endCalls;lastSummary=s;endToken=token;endReady=true;return Status::Pending;}
+ bool pollEnd(Reply& r){if(!endReady)return false;endReady=false;r={endToken,Status::Sent};return true;}
+}
 namespace fonts {static int lgfxJapanGothic_24,Font0;}
 namespace sdfields {
  struct Response {uint32_t token;fields::Result result;worklog::Status logStatus=worklog::Status::Pending;};
@@ -89,6 +93,8 @@ static void testPassLines(){
  ab.offsetM=1;
  coverage::PassFrame p;assert(p.init(g,ab)&&p.first==0&&p.last==4);
  assert(p.stride(10)==1&&p.stride(.5)==3);
+ auto pc=p.count(g,true,2);assert(pc.total==5&&pc.number==3);
+ pc=p.count(g,true,10);assert(pc.total==5&&pc.number==0);
  int count=0;double length=0;
  p.segments(g,2,[&](abnav::Vec a,abnav::Vec b){
   assert(fabs(a.e-5)<1e-6&&fabs(b.e-5)<1e-6);
@@ -296,6 +302,8 @@ int main(){
  assert(coverpopup::grid.worked>0);
  tap(1160,630);assert(coverpopup::show);
  tap(1000,450);assert(!coverpopup::grid.recording);
+ draw();assert(worklog::endCalls==1&&worklog::lastSummary.workedM2>0);
+ draw();assert(coverpopup::endStatus==worklog::Status::Sent);
  tap(1000,510);assert(coverpopup::grid.worked>0);
  tap(1000,510);assert(!coverpopup::grid.worked);
  tap(1000,650);assert(!coverpopup::show);
@@ -313,10 +321,12 @@ int main(){
  assert(coverpopup::grid.worked>0);
  auto worked=coverpopup::grid.worked;
  coverpopup::serviceSwitch(false,now+1,gnav::selected);assert(coverpopup::armed&&!coverpopup::grid.recording);
+ assert(worklog::endCalls==1);
  now+=200;fix(35.000024,136.90002,false,3.6);draw();assert(coverpopup::grid.worked==worked);
  coverpopup::serviceSwitch(true,now,gnav::selected);assert(!coverpopup::grid.recording);
  coverpopup::serviceSwitch(true,now+100,gnav::selected);assert(coverpopup::grid.recording);
  tap(1160,630);tap(1000,450);assert(!coverpopup::armed&&!coverpopup::grid.recording);
+ draw();assert(worklog::endCalls==2);
  coverpopup::serviceSwitch(true,now+110,gnav::selected);assert(!coverpopup::grid.recording);
  tap(1000,650);
  // New SHP request always disarms, even if the switch is closed.
@@ -325,4 +335,5 @@ int main(){
  tap(640,465);
  draw();puts("Mock dashboard/guidance: Tab cycle, direct Day/Night, modal preservation, existing controls PASS");
 }
+
 

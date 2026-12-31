@@ -1,6 +1,8 @@
 #pragma once
 #include <stdint.h>
 #include <string>
+#include <cmath>
+#include <cstdio>
 #include "FieldQuery.h"
 #include "WorkProfile.h"
 
@@ -57,6 +59,23 @@ inline std::string selectedLine(const std::string& measurement,workprofile::Sele
  if(!workprofile::valid(selected))return {};
  return line(measurement,workprofile::machineName(selected.machine),workprofile::operationName(selected.operation),lot,timeMs);
 }
+// Separate event tag prevents overwriting the existing SHP selection points.
+struct Summary {
+ double fieldM2=0,workedM2=0,overlapM2=0,newM2=0;
+ uint32_t elapsedSeconds=0;
+};
+inline std::string endLine(const std::string& measurement,workprofile::Selection selected,
+ const std::string& lot,int64_t timeMs,const Summary& v){
+ if(!workprofile::valid(selected)||!safeText(measurement)||!safeText(lot)||timeMs<=0||
+    !std::isfinite(v.fieldM2)||!std::isfinite(v.workedM2)||!std::isfinite(v.overlapM2)||!std::isfinite(v.newM2)||
+    v.fieldM2<=0||v.workedM2<0||v.workedM2>v.fieldM2||v.overlapM2<0||v.overlapM2>v.workedM2||v.newM2<0||v.newM2>v.workedM2)return {};
+ char nums[250];
+ snprintf(nums,sizeof(nums),",field_m2=%.3f,worked_m2=%.3f,overlap_m2=%.3f,new_m2=%.3f,coverage_pct=%.3f,elapsed_s=%lui",
+  v.fieldM2,v.workedM2,v.overlapM2,v.newM2,100*v.workedM2/v.fieldM2,(unsigned long)v.elapsedSeconds);
+ return escape(measurement,false)+",name="+escape(workprofile::machineName(selected.machine),false)+
+ ",event=work_end 作業=\""+escape(workprofile::operationName(selected.operation),true)+"\",圃場=\""+escape(lot,true)+"\""+
+ nums+" "+std::to_string(timeMs);
+}
 inline int64_t utcSeconds(int year,int month,int day,int hour,int minute,int second){
  if(year<2020||year>2099||month<1||month>12||hour<0||hour>23||minute<0||minute>59||second<0||second>59)return 0;
  const int md[]={31,28,31,30,31,30,31,31,30,31,30,31};
@@ -68,3 +87,4 @@ inline int64_t utcSeconds(int year,int month,int day,int hour,int minute,int sec
  return (int64_t(days+day-1)*24+hour)*3600+minute*60+second;
 }
 }
+

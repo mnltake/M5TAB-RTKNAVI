@@ -43,7 +43,7 @@ static bool post(const Job& j,void (*pump)()){
  std::string host=base.substr(8);
  while(!host.empty()&&host.back()=='/')host.pop_back();
  if(host.empty()||host.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")!=std::string::npos)return false;
- const std::string body=selectedLine(rtkcfg::data.influxdb_measurement,j.selected,j.lot,j.timeMs);
+ const std::string body=j.ended?endLine(rtkcfg::data.influxdb_measurement,j.selected,j.lot,j.timeMs,j.summary):selectedLine(rtkcfg::data.influxdb_measurement,j.selected,j.lot,j.timeMs);
  if(body.empty()||!configured())return false;
  const std::string req="POST /api/v2/write?org="+encode(rtkcfg::data.influxdb_org)+"&bucket="+encode(rtkcfg::data.influxdb_database)+
   "&precision=ms HTTP/1.1\r\nHost: "+host+"\r\nAuthorization: Token "+rtkcfg::data.influxdb_token+
@@ -92,3 +92,4 @@ static bool post(const Job& j,void (*pump)()){
 #endif
 }
 }
+

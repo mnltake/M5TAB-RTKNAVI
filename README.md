@@ -1,4 +1,20 @@
-# Tab5 X20P RTK Dashboard v0.8.3-dev (work coverage)
+# Tab5 X20P RTK Dashboard v0.8.4-dev (work enhancements)
+
+## v0.8.4-dev: PASS番号・重複範囲・作業終了ログ・15灯ライトバー
+
+- MAP右上に現在PASS/圃場内総PASS数（A→Bの左側から1始まり、AB符号付きレーン番号も併記）。SHIFTと実効作業幅（Wの倍幅を含む）に連動し、境界・穴で切った線分が存在するPASSのみ集計。GNSS FIXがない場合は現在番号 --。描画の間引きは総数に影響しない。
+- 作業済みは緑、二重作業と推定されたセルは赤（OVERLAP面積をaで表示）。物理作業幅は従来通りbaseWidth。連続GNSSサンプル間の境目で誤検出しないよう直近2つの約2m走行区間を除外し、明確な進行反転・作業停止で除外をリセットする。短距離の重複や不安定なGNSSでは誤差が生じるため概算。3回以上の重複も面積は1回だけ数える。MAPはRAMのみ、CLEARで緑・赤とも消去。
+- MANUALのSTOP、GPIOのDISARMで、実際に作業セルを記録したセッションの終了サマリーを既存InfluxDB HTTPSキューへ送信（SHP再検索、CLEAR、機種変更等で終了した場合も送信）。一時的な作業機UPは送信しない。既存のSHP選択時の履歴はそのまま。計測値はMAPの累積面積と今回新規面積。終了時刻はGNSSで同期されたUTC。タグ: name=機械名、event=work_end。フィールド: 作業、圃場、field_m2、worked_m2、overlap_m2、new_m2、coverage_pct、elapsed_s（ARM/STARTから終了まで、旋回・一時UPも含む整数秒）。既存のmeasurement (gpslog等) を利用。LTE/NTRIP接続・既存InfluxDB設定が必要。MAPにEND queued/sent等を表示。失敗/オフライン時は30秒間隔で同一ポイントを再送。未送信の終了結果はRAM内最大4件、電源断では失われる。時刻なし/未設定/満杯による送信不能はEND LOSTに表示。電源切断前に送信完了を確認する。
+- WS2812B互換GRB 15灯（内蔵RMT、5Hz更新）、中央白、2cm超から片側緑1～2灯、6cm超で黄色を追加、10cm超で赤を追加、最大7灯＋中央。RTK FLOATは中央橙、無効時は全消灯。車両横偏差と同じ側を点灯（操舵は反対側）。自動方向反転・Dに連動。作業機UP/手動STOP時は通常の25%輝度。LEDバー既定OFF。
+- GPIO50をWorkSwitchに使用中ならLED DINはGPIO49（J9 pin9）。GPIO49使用中なら50（pin10）。SD config.iniで次のキーを設定（既存キーは重複させない）。未指定時はWorkSwitchの空き側を選択し、明示的な同一ピン設定は無効。GPIOは3.3Vロジック。5V給電のLEDには74AHCT125などの5V電源・3.3V入力対応レベル変換（OE=Low）、DIN直列330Ω、共通GND、LED近傍に電源平滑コンデンサ。車両の12/24Vを直接接続しない。外部安定化5Vを推奨（Tab5の5Vとは並列に接続しない）。最大輝度48/255制限、既定32/255。実際の消費電流はLED/電源で測定。過負荷や電圧低下時は外部給電へ。LED実装方向を反転したければLED_BAR_REVERSE=true。
+  ```ini
+  LED_BAR_ENABLE=true
+  LED_BAR_PIN=49
+  LED_BAR_BRIGHTNESS=32
+  LED_BAR_REVERSE=false
+  ```
+
+PCテスト（模擬UI、重複マスク、PASS総数、終了ログのline protocol、設定競合、LED色/方向/輝度、既存SHP）合格。ESP32-P4実機のビルド、RMT波形、メモリ余裕・電源、実際のInfluxDB HTTP 204は未確認。
 
 ## v0.8.3-dev: 作業MAPのPASSライン
 
@@ -670,4 +686,5 @@ when reversing/backing up or turning, use discretion. Not auto steering.
 Host tests cover course accuracy decode, turn, stopped/poor heading, duplicate
 epochs, manual flip/resume, GPS-week rollover, normal/fullscreen mock UI,
 RTK FLOAT, and preservation of shifted geometry. Hardware build/test not done.
+
 

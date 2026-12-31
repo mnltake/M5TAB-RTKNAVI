@@ -191,9 +191,9 @@ static void ntripTask(void*){
       pumpRtcm();
       worklog::Job job;
       if(worklog::jobs&&xQueueReceive(worklog::jobs,&job,0)==pdTRUE){
-        // No automatic retries: an ambiguous HTTP response could mean the
-        // write was already accepted. The user can press SHP again.
-        worklog::done(job.token,worklog::post(job,pumpRtcm)?worklog::Status::Sent:worklog::Status::Failed);
+        // SHP jobs are not retried. END jobs retry from the UI task
+        // using the same timestamp and point identity.
+        worklog::done(job.token,worklog::post(job,pumpRtcm)?worklog::Status::Sent:worklog::Status::Failed,job.ended);
         pumpRtcm();
       }
       rain::Job rainJob;
@@ -206,7 +206,7 @@ static void ntripTask(void*){
     updateNet(NET_RETRY);
     worklog::Job abandoned;
     while(worklog::jobs&&xQueueReceive(worklog::jobs,&abandoned,0)==pdTRUE)
-      worklog::done(abandoned.token,worklog::Status::Offline);
+      worklog::done(abandoned.token,worklog::Status::Offline,abandoned.ended);
     rain::Job abandonedRain;
     if(rain::jobs&&xQueueReceive(rain::jobs,&abandonedRain,0)==pdTRUE){rain::Reply r{};r.token=abandonedRain.token;r.status=rain::Status::Offline;rain::done(r);}
     caster.stop();
@@ -215,3 +215,4 @@ static void ntripTask(void*){
 }
 
 #endif // RTK_ENABLE_MODEM
+

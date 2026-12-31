@@ -37,6 +37,12 @@ int main(){
  assert(parse("WORK_SWITCH_ACTIVE_LOW=false\nWORK_SWITCH_PIN=50\n",s).status==Status::Ready&&!s.WORK_SWITCH_ACTIVE_LOW);
  assert(parse("WORK_SWITCH_PIN=50\nWORK_SWITCH_ACTIVE_LOW=true\n",s).status==Status::Invalid&&s.WORK_SWITCH_PIN==50&&!s.WORK_SWITCH_ACTIVE_LOW);
  assert(parse("WORK_SWITCH_PIN=49\nWORK_SWITCH_ACTIVE_LOW=false\n",s).status==Status::Invalid);
+ assert(parse("LED_BAR_ENABLE=true\nWORK_SWITCH_MODE=GPIO\nWORK_SWITCH_PIN=50\n",s).status==Status::Ready&&s.LED_BAR_PIN==49);
+ assert(parse("LED_BAR_ENABLE=true\nWORK_SWITCH_MODE=GPIO\nWORK_SWITCH_PIN=49\n",s).status==Status::Ready&&s.LED_BAR_PIN==50);
+ assert(parse("LED_BAR_ENABLE=true\nWORK_SWITCH_MODE=GPIO\nWORK_SWITCH_PIN=49\nLED_BAR_PIN=49\n",s).status==Status::Invalid);
+ assert(parse("LED_BAR_BRIGHTNESS=49\n",s).status==Status::Invalid);
+ assert(parse("LED_BAR_PIN=53\n",s).status==Status::Invalid);
  report={Status::Missing,0,""};assert(!ntripReady());
  puts("Runtime config: template, BOM/CRLF, UTF-8, '=', defaults, bounds, invalid/duplicate, transaction and gating PASS");
 }
+

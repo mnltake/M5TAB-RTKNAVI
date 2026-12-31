@@ -34,6 +34,8 @@ struct Settings {
  bool WORK_SWITCH_GPIO=false;
  int WORK_SWITCH_PIN=49,WORK_SWITCH_DEBOUNCE_MS=100;
  bool WORK_SWITCH_ACTIVE_LOW=true;
+ bool LED_BAR_ENABLE=false,LED_BAR_REVERSE=false;
+ int LED_BAR_PIN=49,LED_BAR_BRIGHTNESS=32;
 };
 enum class Status:uint8_t {NotRead,Ready,NoSD,BadFilesystem,Missing,Invalid,IOError};
 struct Report {Status status=Status::NotRead;unsigned line=0;const char* reason="";};
@@ -107,7 +109,8 @@ inline Report parse(const std::string& input,Settings& output){
  "NTRIP_USER","NTRIP_PASSWORD","CATM_RX_PIN","CATM_TX_PIN","CATM_BAUD","LOG_NMEA",
  "influxdb_host","influxdb_database","influxdb_token","influxdb_org","influxdb_measurement",
  "yahoo_api_appid","line_messageAPI_access_token","BLEKEY_NAME","BLEKEY_ADDRESS",
- "WORK_SWITCH_MODE","WORK_SWITCH_PIN","WORK_SWITCH_ACTIVE_LOW","WORK_SWITCH_DEBOUNCE_MS"};
+ "WORK_SWITCH_MODE","WORK_SWITCH_PIN","WORK_SWITCH_ACTIVE_LOW","WORK_SWITCH_DEBOUNCE_MS",
+ "LED_BAR_ENABLE","LED_BAR_PIN","LED_BAR_BRIGHTNESS","LED_BAR_REVERSE"};
  size_t p=0;
  if(input.compare(0,3,"\xef\xbb\xbf")==0)p=3;
  while(p<input.size()){
@@ -149,6 +152,10 @@ inline Report parse(const std::string& input,Settings& output){
    case 21:ok=number(v,49,50,s.WORK_SWITCH_PIN);break; // Ext.Port1 J9 pin 9 or 10
    case 22:ok=boolean(v,s.WORK_SWITCH_ACTIVE_LOW);break;
    case 23:ok=number(v,20,500,s.WORK_SWITCH_DEBOUNCE_MS);break;
+   case 24:ok=boolean(v,s.LED_BAR_ENABLE);break;
+   case 25:ok=number(v,49,50,s.LED_BAR_PIN);break;
+   case 26:ok=number(v,1,48,s.LED_BAR_BRIGHTNESS);break;
+   case 27:ok=boolean(v,s.LED_BAR_REVERSE);break;
   }
   if(!ok)return {Status::Invalid,ln,"invalid value"};
  }
@@ -159,6 +166,10 @@ inline Report parse(const std::string& input,Settings& output){
  if((seen&(uint32_t(1)<<22))&&s.WORK_SWITCH_ACTIVE_LOW!=expectedLow)
   return {Status::Invalid,0,"work switch pin/polarity mismatch"};
  s.WORK_SWITCH_ACTIVE_LOW=expectedLow;
+ if(s.LED_BAR_ENABLE&&s.WORK_SWITCH_GPIO){
+  if(!(seen&(uint32_t(1)<<25)))s.LED_BAR_PIN=s.WORK_SWITCH_PIN==49?50:49;
+  if(s.LED_BAR_PIN==s.WORK_SWITCH_PIN)return {Status::Invalid,0,"LED bar/work switch pin conflict"};
+ }
  output=s;return {Status::Ready,0,""};
 }
 inline Report readFile(const char* path,Settings& output){
@@ -176,3 +187,4 @@ inline Report readFile(const char* path,Settings& output){
  return parse(raw,output);
 }
 }
+

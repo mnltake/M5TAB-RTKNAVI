@@ -20,15 +20,16 @@ int main(){
  assert(g.fieldArea()==192);assert(!g.contains({10,5}));assert(g.contains({2,2}));assert(!g.contains({21,2}));
  assert(g.start({}));
  // 2m wide swath, 6m long. Repeating the same pass cannot increase area.
- g.segment({1,2},{7,2},200);assert(g.area()==12);
- g.segment({7,2},{1,2},200);assert(g.area()==12);
+ g.segment({1,2},{7,2},200);assert(g.area()==12&&g.overlapArea()==0);
+ g.segment({7,2},{1,2},200);assert(g.area()==12&&g.overlapArea()==12);
+ g.segment({1,2},{7,2},200);assert(g.overlapArea()==12);
  // Swath clips to hole and boundary.
  g.segment({7,5},{13,5},200);assert(g.area()==16);
  g.segment({1,.5},{7,.5},200);assert(g.area()==22);
  assert(g.percent()<=100);
  assert(g.load(f)&&g.area()==22&&!g.recording);
  auto changed=f;changed.record++;assert(!g.load(changed)&&g.area()==22&&!g.start({}));
- g.clear();assert(g.load(changed));assert(g.start({}));
+ g.clear();assert(g.overlapArea()==0);assert(g.load(changed));assert(g.start({}));
  g.sample(true,geo(2,2),100,100,3.6,200,{});
  assert(g.prevValid);g.sample(true,geo(2.2,2),300,300,3.6,200,{});
  assert(g.worked>0);auto before=g.worked;
@@ -40,5 +41,13 @@ int main(){
  g.sample(true,geo(17.2,2),3400,3400,3.6,200,{workprofile::YanmarWheel,workprofile::Till2});assert(!g.recording);
  assert(!g.start({workprofile::YanmarWheel,workprofile::Till2}));
  g.clear();assert(g.start({workprofile::YanmarWheel,workprofile::Till2}));
+ // Adjacent/repeated short GNSS swaths in one continuous run must not
+ // count as double work. Resuming a new sweep does count the repeated area.
+ g.clear();assert(g.start({}));
+ g.segment({1,2},{2,2},200);g.segment({1.9,2},{3,2},200);
+ assert(g.overlapArea()==0);
+ g.pause();assert(g.start({}));g.segment({1,2},{3,2},200);
+ assert(g.overlapArea()>0&&g.overlapArea()<=g.area());
  puts("Coverage grid / hole / clipping / dedup / FIX / gaps / jump / profile PASS");
 }
+

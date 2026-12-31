@@ -5,13 +5,14 @@
 #include <freertos/queue.h>
 #include <sys/time.h>
 namespace worklog {
-struct Job {uint32_t token; int64_t timeMs; workprofile::Selection selected; char lot[128];};
+struct Job {uint32_t token; int64_t timeMs; workprofile::Selection selected; char lot[128];bool ended=false;Summary summary{};};
 struct Reply {uint32_t token; Status status;};
-static QueueHandle_t jobs=nullptr,replies=nullptr;
+static QueueHandle_t jobs=nullptr,replies=nullptr,endReplies=nullptr;
 static bool begin(){
  jobs=xQueueCreate(4,sizeof(Job));replies=xQueueCreate(4,sizeof(Reply));
- if(jobs&&replies)return true;
- if(jobs)vQueueDelete(jobs);if(replies)vQueueDelete(replies);jobs=replies=nullptr;return false;
+ endReplies=xQueueCreate(4,sizeof(Reply));
+ if(jobs&&replies&&endReplies)return true;
+ if(jobs)vQueueDelete(jobs);if(replies)vQueueDelete(replies);if(endReplies)vQueueDelete(endReplies);jobs=replies=endReplies=nullptr;return false;
 }
 static int64_t nowMs(){
  timeval tv{};gettimeofday(&tv,nullptr);
@@ -36,10 +37,28 @@ static Status submit(uint32_t token,const fields::Result& field,int64_t timestam
  return Status::Offline;
 #endif
 }
+// End jobs have distinct completion routing; SHP modal cannot consume these replies.
+static Status submitEnd(uint32_t token,const char* lot,int64_t timestamp,workprofile::Selection s,const Summary& summary){
+ if(!safeText(lot))return Status::NoName;
+ if(!configured()||!workprofile::valid(s))return Status::NotConfigured;
+ if(!timestamp)return Status::NoTime;
+#if RTK_ENABLE_MODEM
+ if(netState.load()!=NET_STREAM)return Status::Offline;
+ if(!jobs)return Status::QueueFull;
+ Job j{};j.token=token;j.timeMs=timestamp;j.selected=s;j.ended=true;j.summary=summary;
+ snprintf(j.lot,sizeof(j.lot),"%s",lot);
+ if(xQueueSend(jobs,&j,0)!=pdTRUE)return Status::QueueFull;
+ return Status::Pending;
+#else
+ return Status::Offline;
+#endif
+}
+static bool pollEnd(Reply& r){return endReplies&&xQueueReceive(endReplies,&r,0)==pdTRUE;}
 static bool poll(Reply& r){return replies&&xQueueReceive(replies,&r,0)==pdTRUE;}
-static void done(uint32_t token,Status status){
- Reply r{token,status};
- if(replies&&xQueueSend(replies,&r,0)!=pdTRUE){Reply old;xQueueReceive(replies,&old,0);xQueueSend(replies,&r,0);}
- Serial.printf("[WORK] SHP #%lu %s\n",(unsigned long)token,statusName(status));
+static void done(uint32_t token,Status status,bool ended=false){
+ Reply r{token,status};auto q=ended?endReplies:replies;
+ if(q&&xQueueSend(q,&r,0)!=pdTRUE){Reply old;xQueueReceive(q,&old,0);xQueueSend(q,&r,0);}
+ Serial.printf("[WORK] %s #%lu %s\n",ended?"END":"SHP",(unsigned long)token,statusName(status));
 }
 }
+

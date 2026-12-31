@@ -76,6 +76,11 @@ static bool load(){
 }
 static void invalidateMap(){oldMapKey=999999;oldMapLane=999999;meterDirty=true;}
 static void markChanged(){controlsDirty=true;invalidateMap();}
+static void updateDirection(const Live& v){
+ if(direction.update(lineAB,v.usable,v.tow,v.speed,v.course,v.headAcc)){
+  markChanged();say(lineAB.reverse?"AUTO: B -> A direction.":"AUTO: A -> B direction.");
+ }
+}
 static void applyWidth(){
   lineAB.setDouble(false);
   lineAB.changeWidth(workprofile::defaultWidth(selected.operation)-lineAB.baseWidthCm);
@@ -501,9 +506,7 @@ static void draw(){
       }
     }
   }
-  if(direction.update(lineAB,v.usable,v.tow,v.speed,v.course,v.headAcc)){
-    markChanged();say(lineAB.reverse?"AUTO: B -> A direction.":"AUTO: A -> B direction.");
-  }
+  updateDirection(v);
   if(profilepopup::show){
     bool repaint=profilepopup::dirty;profilepopup::draw();
     if(repaint)cache[32].valid=false;
@@ -649,7 +652,10 @@ static void draw(){
   Fix v=pu?pvt:gga;
   fixTime.sample(now,pu||ga,(pu||ga)&&v.valid&&v.quality==4);
   auto sample=gnav::live(now);
+  gnav::updateDirection(sample);
   coverpopup::grid.sample(sample.fix,sample.pos,sample.tow,now,sample.speed,gnav::lineAB.baseWidthCm,gnav::selected);
+  coverpopup::serviceEnd(now);
   if(coverpopup::show)coverpopup::draw(sample.fix,sample.pos,gnav::lineAB,gnav::selected,now);
   else if(guidanceMode)gnav::draw();else drawDashboard();
 }
+
