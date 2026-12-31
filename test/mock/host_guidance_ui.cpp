@@ -79,7 +79,32 @@ static void fix(double lat,double lon,bool floating=false,double speed=0,double 
  hpEpoch.hp={true,true,now,now,lat,lon,0,.01,.02};
  hpEpoch.pair={true,hpEpoch.pvt,hpEpoch.hp};lastRx=now;
 }
+static void testPassLines(){
+ fields::MapGeometry g;
+ g.origin={35,136.9};g.parts=2;g.count=10;g.starts[1]=5;g.starts[2]=10;
+ fields::MapVertex verts[]={{0,0},{10,0},{10,10},{0,10},{0,0},
+                           {4,4},{6,4},{6,6},{4,6},{4,4}};
+ memcpy(g.vertices,verts,sizeof(verts));
+ abnav::Line ab;assert(ab.setA(g.origin)&&ab.setB({35.0003,136.9}));
+ ab.offsetM=1;
+ coverage::PassFrame p;assert(p.init(g,ab)&&p.first==0&&p.last==4);
+ assert(p.stride(10)==1&&p.stride(.5)==3);
+ int count=0;double length=0;
+ p.segments(g,2,[&](abnav::Vec a,abnav::Vec b){
+  assert(fabs(a.e-5)<1e-6&&fabs(b.e-5)<1e-6);
+  assert((a.n<1e-6&&fabs(b.n-4)<1e-6)||(fabs(a.n-6)<1e-6&&fabs(b.n-10)<1e-6));
+  length+=hypot(b.e-a.e,b.n-a.n);++count;
+ });
+ assert(count==2&&fabs(length-8)<1e-6);
+ count=0;p.segments(g,1,[&](abnav::Vec a,abnav::Vec b){assert(fabs(a.e-3)<1e-6&&fabs(b.n-a.n-10)<1e-6);++count;});assert(count==1);
+ assert(ab.setDouble(true));ab.reverse=true;
+ assert(p.init(g,ab)&&p.first==0&&p.last==2);
+ count=0;p.segments(g,1,[&](abnav::Vec a,abnav::Vec b){assert(fabs(a.e-5)<1e-6);++count;});assert(count==2);
+ ab.offsetM=100;assert(p.init(g,ab)&&p.last<0);
+ ab.newAB();assert(!p.init(g,ab));
+}
 int main(){
+ testPassLines();
  char clockText[16];jstclock::format(true,1700000000,clockText,sizeof(clockText),false);
  assert(!strcmp(clockText,"07:13"));
  jstclock::format(true,1700000039,clockText,sizeof(clockText),false);assert(!strcmp(clockText,"07:13"));
@@ -300,3 +325,4 @@ int main(){
  tap(640,465);
  draw();puts("Mock dashboard/guidance: Tab cycle, direct Day/Night, modal preservation, existing controls PASS");
 }
+
