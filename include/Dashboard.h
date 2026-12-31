@@ -32,10 +32,10 @@ static void cell(int key,int x,int y,int w,int h,const char*s,int size,uint16_t 
   c.valid=true;c.color=color;snprintf(c.text,sizeof(c.text),"%s",s);
   M5.Display.fillRect(x,y,w,h,bg);label(M5.Display,x,y,s,size,color);
 }
-// Single dedicated cached cell; redraw when the wall-clock second changes.
+// Single dedicated cached cell; redraw when the displayed time changes.
 // Screen transitions clear the cache, modal redraws invalidate this cell.
-static void clockBadge(int x,int y,int w,uint16_t bg,uint16_t fg,int size=2){
-  char b[24];jstclock::display(b,sizeof(b));
+static void clockBadge(int x,int y,int w,uint16_t bg,uint16_t fg,int size=2,bool showSeconds=true){
+  char b[24];jstclock::display(b,sizeof(b),showSeconds);
   cell(32,x,y,w,size*8+2,b,size,fg,bg);
 }
 // A dedicated cache cell, separate from dashboard/guidance values.
