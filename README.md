@@ -1,4 +1,27 @@
-# Tab5 X20P RTK Dashboard v0.7.3
+# Tab5 X20P RTK Dashboard v0.7.8 (power-gated jog diagnostic)
+
+## v0.7.8: 15 degree jog, power gate
+
+With all peripherals connected, the +5 degree test reported +3.4 degrees at OFF and the position returned past the start afterward; user did not see physical motion. Reported VIN 4.15 V and an earlier Tab5 brownout mean do not increase current with the existing low-voltage supply. Correct supply first, preferably an independent regulated 5 V Grove supply with common GND and the Tab5 EXT5V wire disconnected. With power off, disconnect the pointer. The serial J test remains one-shot per boot and requires five samples at or above 4.40 V over ~500 ms, plus another check before enable. Low VIN blocks the test. This conservative measured-VIN threshold is a project bench-test decision, not manufacturer UVLO. Jog +15 degrees at 100mA position-loop limit, with 700 ms nominal timeout, position/speed/status/VIN checks while energized and OFF readback before final/settled logs. Brownout or bus failure can still prevent software stop; disconnect motor power immediately on unexpected movement. AB drive remains disabled. PC math tests only; target build and hardware not verified.
+
+## v0.7.7: measured position scale and one-shot jog
+
+The user manually turned the unloaded shaft about 90 degrees; v0.7.6 reported +0.99 degrees, i.e. a raw change of about 9900. Use 100 raw/degree for this device rather than the previous 10000 (official documentation differs). Target sweep and readback guards are rescaled; AB automatic drive is still disabled by default. After uploading with motor disconnected, power off and reconnect with pointer removed. In R:CHK, send uppercase J once through the 115200 serial monitor for a single +5 degree jog with 50mA limit, nominal 700ms maximum drive time, and position/speed/mode/error checks. The actual timeout can be longer if I2C blocks; be prepared to disconnect motor power immediately. Output is disabled and checked after the jog; no repeated jog until reboot. Report physical motion and [ROLLER JOG] or [ROLLER] FAULT logs. If the device moves unexpectedly or fails to stop, disconnect motor power. Do not enable AB tracking until the position command and feedback scale are validated. PC math tests only; target hardware/build unverified.
+
+## v0.7.6: runaway diagnosis (auto-drive disabled)
+
+A continuous rotation was reported with v0.7.5. Disconnect motor power and remove the pointer before any further test. In this version RTK_ROLLER_DIAGNOSTIC_ONLY defaults to 1: output is kept OFF, no guidance target or enable command is sent. R:CHK and serial diagnostic values (raw actual/target, angle, speed, mode, output, VIN, current, status/error) allow passive feedback verification. Do not disable diagnostic mode until the cause has been identified and the guarded driver has been tested. A future normal drive mode additionally checks actual position, motor speed and target readback, but these checks do not guarantee a physical stop if the bus/driver fails. Firmware and hardware integration remain unverified.
+
+## v0.7.5 Roller485-Lite physical needle (Ext.Port1; normal mode specification)
+
+- Hardware-tested standalone v3: G0 SDA, G1 SCL, EXT5V, GND, 0x64 at 100 kHz.
+- Port A G53/54 remains Cat.M UART. G49 and G50 are untouched. No changes to configuration files, work-history, GNSS USB, or BLE.
+- Guidance / full-meter: same travel-relative error as the on-screen meter; physical range +/-15 cm = +/-90 degrees, saturated at endpoints. At -15 cm the left needle angle is -90 degrees (270 degrees modulo 360), at 0 cm it is 0, and at +15 cm it is +90. No wrap through the lower half; outside the range hold the corresponding endpoint. The entire screen is rotated 180 degrees compared with v0.7.4. The display keeps its original +/-50 cm, +/-135 degree scale. Manual D, automatic turns, Zero, width, offset and SHP all affect the same source result.
+- 100 mA motor-loop current limit (not a guarantee of 5V supply current). A separate low-priority task updates the newest value at nominal 5Hz. Invalid/no AB or stale GNSS or exiting guidance disables motor output. The independent command freshness limit is 700 ms.
+- Status badge R:RUN (tracking), R:OFF (no valid guidance), R:INI (initializing), R:-- (absent/disabled), R:ERR (fault). If STOP cannot be confirmed, unplug motor power if unsafe; a disconnected I2C cable cannot guarantee a stop. Faults latch until reboot; no automatic re-enable after communication errors. An absent device at boot does not prevent navigation; reboot after connecting it.
+- Before powering up, manually align the unpowered physical needle with the center mark, and keep it clear of obstructions. Startup readback is used as zero, as in the verified standalone test. Zero on the existing keypad adjusts the AB reference, not the mechanical origin. To invert the physical rotation independently, set POLARITY=-1 in RollerNeedle.h.
+- Test without a pointer first, with the motor unloaded; verify Cat.M+GNSS+Roller supply voltage and current concurrently before field use. Do not connect HVIN to the motor. SDA/SCL must be 3.3V logic. To disable the feature at compile time set -DRTK_ENABLE_ROLLER=0.
+- Test pure geometry / boundaries / freshness on PC: `g++ -std=c++17 tests/test_roller_needle.cpp -o test_roller_needle && ./test_roller_needle` (Windows: use g++ and .exe). Integrated target build and hardware test still required.
 
 ## Git management
 

@@ -21,7 +21,7 @@ static bool graphFirst=true;
 static Sat sats[SatelliteView::CAP];
 static Sat ranked[SatelliteView::CAP];
 struct CellCache{char text[160]{};uint16_t color=0;bool valid=false;};
-static CellCache cache[33];
+static CellCache cache[34]; // slot 33: physical Roller needle status
 static void clearCache(){for(auto &c:cache)c.valid=false;}
 template<class Surface>
 static void label(Surface& d,int x,int y,const char*s,int size,uint16_t fg=DASH_TEXT){
