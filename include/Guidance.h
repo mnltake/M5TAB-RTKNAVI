@@ -491,11 +491,12 @@ static void draw(){
   if(confirmKeyA&&now-keyAAt>4000){confirmKeyA=false;controlsDirty=true;say("A replacement cancelled.");}
   if(fieldpopup::update()){
     const auto& f=fieldpopup::result;
-    if(f.status==fields::Status::Found&&f.matches==1&&f.abValid&&f.outsideSign!=0){
+    if(f.status==fields::Status::Found&&f.matches==1&&f.abValid){
       abnav::Line candidate=lineAB;
       if(candidate.setA({f.alat,f.alon})&&candidate.setB({f.blat,f.blon})){
-        candidate.offsetM=fields::SHP_OFFSET_M*f.outsideSign;
-        lineAB=candidate;direction.reset();fieldpopup::abLoaded=true;markChanged();say("SHP: AB line shifted 15 cm outward.");
+        candidate.offsetM=fields::SHP_OFFSET_M*f.outsideSign; // ambiguous (0): use original AB, no shift
+        lineAB=candidate;direction.reset();fieldpopup::abLoaded=true;markChanged();
+        say(f.outsideSign?"SHP: AB line shifted 15 cm outward.":"SHP: original AB loaded; exterior ambiguous, SHIFT 0 cm.");
       }
     }
   }
