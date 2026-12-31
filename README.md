@@ -1,4 +1,24 @@
-# Tab5 X20P RTK Dashboard v0.8.4-dev (work enhancements)
+# Tab5 X20P RTK Dashboard v0.8.5-dev (HEX lightbar)
+
+## v0.8.5-dev: Unit HEX / hexcolorarw3
+
+従来の15灯STRIPに加え、M5Stack Unit HEX（A045、SK6812 RGB 37灯）に対応。Python版 hexcolorarw3 の13段階LED配列 `15,22,16,23,17,24,18,25,19,26,20,27,21` をそのまま採用。偏差cmを±12に制限し、`int(cm/2)+6`（0方向へ切り捨て）。±2cm未満は18番青、2〜6cm未満は緑、6〜10cm未満は黄、10cm以上赤。18番は通常弱白、33/36番は進行方向の弱緑、6番は作業機DOWN/手動記録中の弱青。ユーザー指定の配置のまま最大4灯。表示偏差は既存メーターと同じerrorTravel、自動反転・Dに従う。LED_BAR_REVERSEで左右と方向マーカーを反転。
+
+STRIPと同様に輝度上限48/255、既定32/255。弱点灯は最大5/255、作業機UP/手動STOP時は全表示25%（最低1段階へ切り上げ）。RTK FLOATは既存ガイダンスの許容条件で同じ偏差表示、位置無効時は偏差・中央・方向を消灯し、作業状態の6番のみ保持。HEXは37個分のGRBデータを送信し未使用LEDもクリア。SK6812用RMT波形（0:0.3/0.9us、1:0.6/0.6us）と300usラッチ、5Hz。STRIPのタイミング・15灯パターンは変更なし。
+
+GPIO50をWorkSwitchに使っている場合のSD config.ini例（既存キーを上書き、重複不可）:
+
+```ini
+LED_BAR_ENABLE=true
+LED_BAR_TYPE=HEX
+LED_BAR_PIN=49
+LED_BAR_BRIGHTNESS=32
+LED_BAR_REVERSE=false
+```
+
+LED_BAR_TYPEを省略した従来設定はSTRIP。LED_BAR_ENABLEの既定false。HEXのGrove黄=DIN（74AHCT125等の5Vレベル変換＋330Ω推奨）、赤=安定化5V、黒=共通GND、白=未接続。**入力側**ポートを使用。外部5VとTab5の5Vを並列接続しない。37灯全点灯は行わないが、基板待機電流もあるため実測して電源容量を確認する。電源低下時は外部安定化5Vへ。
+
+PCテストで全13段階、明度、方向、WorkSwitch、無効時、STRIP互換・設定競合を確認。実機のRMT/LED点灯は未検証。
 
 ## v0.8.4-dev: PASS番号・重複範囲・作業終了ログ・15灯ライトバー
 

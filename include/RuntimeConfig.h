@@ -34,7 +34,7 @@ struct Settings {
  bool WORK_SWITCH_GPIO=false;
  int WORK_SWITCH_PIN=49,WORK_SWITCH_DEBOUNCE_MS=100;
  bool WORK_SWITCH_ACTIVE_LOW=true;
- bool LED_BAR_ENABLE=false,LED_BAR_REVERSE=false;
+ bool LED_BAR_ENABLE=false,LED_BAR_REVERSE=false,LED_BAR_HEX=false;
  int LED_BAR_PIN=49,LED_BAR_BRIGHTNESS=32;
 };
 enum class Status:uint8_t {NotRead,Ready,NoSD,BadFilesystem,Missing,Invalid,IOError};
@@ -110,7 +110,7 @@ inline Report parse(const std::string& input,Settings& output){
  "influxdb_host","influxdb_database","influxdb_token","influxdb_org","influxdb_measurement",
  "yahoo_api_appid","line_messageAPI_access_token","BLEKEY_NAME","BLEKEY_ADDRESS",
  "WORK_SWITCH_MODE","WORK_SWITCH_PIN","WORK_SWITCH_ACTIVE_LOW","WORK_SWITCH_DEBOUNCE_MS",
- "LED_BAR_ENABLE","LED_BAR_PIN","LED_BAR_BRIGHTNESS","LED_BAR_REVERSE"};
+ "LED_BAR_ENABLE","LED_BAR_PIN","LED_BAR_BRIGHTNESS","LED_BAR_REVERSE","LED_BAR_TYPE"};
  size_t p=0;
  if(input.compare(0,3,"\xef\xbb\xbf")==0)p=3;
  while(p<input.size()){
@@ -156,6 +156,7 @@ inline Report parse(const std::string& input,Settings& output){
    case 25:ok=number(v,49,50,s.LED_BAR_PIN);break;
    case 26:ok=number(v,1,48,s.LED_BAR_BRIGHTNESS);break;
    case 27:ok=boolean(v,s.LED_BAR_REVERSE);break;
+   case 28:ok=v=="HEX"||v=="STRIP";if(ok)s.LED_BAR_HEX=v=="HEX";break;
   }
   if(!ok)return {Status::Invalid,ln,"invalid value"};
  }

@@ -2,9 +2,9 @@
 #include <cmath>
 #include <cstdint>
 namespace lightbar {
-constexpr int Count=15,Center=7,MaxBrightness=48;
+constexpr int Count=15,Center=7,HexCount=37,MaxCount=HexCount,MaxBrightness=48;
 struct RGB {uint8_t r=0,g=0,b=0;};
-struct Frame {RGB p[Count]{};};
+struct Frame {RGB p[MaxCount]{};};
 inline Frame render(bool valid,bool fixed,double errorM,bool working,int brightness,bool reverse=false){
  Frame f;
  if(!valid||!std::isfinite(errorM))return f;
@@ -24,8 +24,30 @@ inline Frame render(bool valid,bool fixed,double errorM,bool working,int brightn
  }
  return f;
 }
+// Original Python hexcolorarw3: 13 LEDs, 2 cm increments, truncation
+// toward zero, center blue at zero. Indicators never overwrite the path.
+constexpr uint8_t HexPath[13]={15,22,16,23,17,24,18,25,19,26,20,27,21};
+inline Frame renderHex(bool valid,double errorM,bool working,int brightness,bool travelReverse,bool mirror=false){
+ Frame f;
+ int b=brightness<0?0:brightness>MaxBrightness?MaxBrightness:brightness;
+ int mark=b<5?b:5;
+ if(!working){b=(b+3)/4;mark=(mark+3)/4;}
+ uint8_t v=uint8_t(b),m=uint8_t(mark);
+ if(working)f.p[6]={0,0,m}; // work switch blue; independent of GNSS
+ if(!valid||!std::isfinite(errorM))return f;
+ f.p[18]={m,m,m};
+ // Clamp before conversion, avoiding integer overflow on outliers.
+ double cm=errorM*100.0*(mirror?-1:1);
+ if(cm>12)cm=12;else if(cm<-12)cm=-12;
+ int step=int(cm/2.0),severity=step<0?-step:step;
+ RGB c=severity==0?RGB{0,0,v}:severity<=2?RGB{0,v,0}:
+       severity<=4?RGB{v,v,0}:RGB{v,0,0};
+ f.p[HexPath[step+6]]=c;
+ f.p[(travelReverse!=mirror)?33:36]={0,m,0};
+ return f;
+}
 inline bool same(const Frame& a,const Frame& b){
- for(int i=0;i<Count;i++)if(a.p[i].r!=b.p[i].r||a.p[i].g!=b.p[i].g||a.p[i].b!=b.p[i].b)return false;
+ for(int i=0;i<MaxCount;i++)if(a.p[i].r!=b.p[i].r||a.p[i].g!=b.p[i].g||a.p[i].b!=b.p[i].b)return false;
  return true;
 }
 }

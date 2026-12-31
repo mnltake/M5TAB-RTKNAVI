@@ -42,6 +42,10 @@ int main(){
  assert(parse("LED_BAR_ENABLE=true\nWORK_SWITCH_MODE=GPIO\nWORK_SWITCH_PIN=49\nLED_BAR_PIN=49\n",s).status==Status::Invalid);
  assert(parse("LED_BAR_BRIGHTNESS=49\n",s).status==Status::Invalid);
  assert(parse("LED_BAR_PIN=53\n",s).status==Status::Invalid);
+ assert(parse("LED_BAR_TYPE=HEX\nLED_BAR_ENABLE=true\nWORK_SWITCH_MODE=GPIO\nWORK_SWITCH_PIN=50\n",s).status==Status::Ready&&s.LED_BAR_HEX&&s.LED_BAR_PIN==49);
+ assert(parse("LED_BAR_TYPE=STRIP\n",s).status==Status::Ready&&!s.LED_BAR_HEX);
+ assert(parse("LED_BAR_TYPE=OTHER\n",s).status==Status::Invalid);
+ assert(parse("LED_BAR_ENABLE=true\n",s).status==Status::Ready&&!s.LED_BAR_HEX);
  report={Status::Missing,0,""};assert(!ntripReady());
  puts("Runtime config: template, BOM/CRLF, UTF-8, '=', defaults, bounds, invalid/duplicate, transaction and gating PASS");
 }
