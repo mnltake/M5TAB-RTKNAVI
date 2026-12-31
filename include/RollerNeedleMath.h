@@ -5,7 +5,7 @@
 // Pure math shared with PC tests. Positive travel-relative error -> positive
 // motor angle. Roller I2C position register = degrees * 10000.
 namespace roller_math {
-constexpr double FULL_SCALE_M=0.30;
+constexpr double FULL_SCALE_M=0.15; // +/-15 cm -> +/-90 degrees (270..0..90)
 constexpr int32_t SWEEP_RAW=900000; // 90 degrees
 constexpr int64_t LIMIT_RAW=2100000000LL;
 constexpr uint32_t COMMAND_MAX_AGE_MS=700;
