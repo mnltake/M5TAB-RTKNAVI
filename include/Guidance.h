@@ -502,6 +502,9 @@ static void draw(){
   if(direction.update(lineAB,v.usable,v.tow,v.speed,v.course,v.headAcc)){
     markChanged();say(lineAB.reverse?"AUTO: B -> A direction.":"AUTO: A -> B direction.");
   }
+  // Solve once, after SHP / direction changes. This exact signed error also drives the screen.
+  if(v.usable)r=lineAB.solve(v.pos);
+  rollernav::publish(r.valid,r.errorTravel,now);
   if(profilepopup::show){
     bool repaint=profilepopup::dirty;profilepopup::draw();
     if(repaint)cache[32].valid=false;
@@ -512,11 +515,14 @@ static void draw(){
     if(repaint)cache[32].valid=false;
     clockBadge(990,90,240,DASH_BG,DASH_TEXT);return;
   }
-  if(v.usable)r=lineAB.solve(v.pos);
   char b[160];
   const char*msg=!v.usable?reason(v.status):!lineAB.hasB?"REGISTER A / B":"OUT OF FIELD";
   if(fieldpopup::show)fieldpopup::draw();else renderMeter(r,msg,v.usable&&!v.fix);
   const uint16_t gnssColor=v.fix?DASH_GREEN:v.usable?DASH_AMBER:DASH_RED;
+  const auto rs=rollernav::status();
+  const uint16_t rc=rs==rollernav::State::Tracking?DASH_GREEN:
+      (rs==rollernav::State::Fault||rs==rollernav::State::StopUnknown)?DASH_RED:
+      (rs==rollernav::State::Absent||rs==rollernav::State::Disabled)?DASH_MUTED:DASH_AMBER;
   if(fullMeter){
     // 8 characters x 24px (Font0 size 4), centered at x=640.
     // Use the dial face background, or base background when an SHP popup
@@ -538,6 +544,7 @@ static void draw(){
     cell(6,28,345,234,37,b,3,DASH_CYAN);
     snprintf(b,sizeof(b),"A %s / B %s",lineAB.hasA?"SET":"--",lineAB.hasB?"SET":"--");
     cell(7,28,393,234,25,b,2,lineAB.hasB?DASH_GREEN:DASH_MUTED);
+    cell(33,28,420,234,18,rollernav::shortLabel(),2,rc);
     // Wrap the latest action inside the left side panel, never over the dial.
     const char* p=notice;
     for(int i=0;i<9;i++){
@@ -552,6 +559,7 @@ static void draw(){
   }
   if(v.usable)snprintf(b,sizeof(b),"%s | H %.3f m",reason(v.status),v.hAcc);else snprintf(b,sizeof(b),"%s",reason(v.status));
   clockBadge(760,75,164,DASH_PANEL,DASH_TEXT);
+  cell(33,680,75,76,18,rollernav::shortLabel(),2,rc);
   cell(0,620,18,318,32,b,2,gnssColor,DASH_BG);
   bleBadge(940,18,138,DASH_BG);
   snprintf(b,sizeof(b),"%.2f m%s",lineAB.widthCm/100.0,lineAB.doubleWidth?" x2":"");
@@ -633,5 +641,5 @@ static void draw(){
   bool ga=fresh&&gga.received&&now-gga.stamp<3000;
   Fix v=pu?pvt:gga;
   fixTime.sample(now,pu||ga,(pu||ga)&&v.valid&&v.quality==4);
-  if(guidanceMode)gnav::draw();else drawDashboard();
+  if(guidanceMode)gnav::draw();else {rollernav::publish(false,0,now);drawDashboard();}
 }
