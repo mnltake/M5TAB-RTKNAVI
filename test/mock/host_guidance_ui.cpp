@@ -11,9 +11,9 @@ namespace worklog {struct Reply{uint32_t token;Status status;}; int64_t nowMs(){
 namespace fonts {static int lgfxJapanGothic_24,Font0;}
 namespace sdfields {
  struct Response {uint32_t token;fields::Result result;worklog::Status logStatus=worklog::Status::Pending;};
- static Response pending{};static bool available=false;static bool abValid=true;static unsigned matches=1;static int8_t outsideSign=-1;
+ static Response pending{};static bool available=false;static bool abValid=true;static unsigned matches=1;static int8_t outsideSign=-1;static double alat=35.00001;
  static workprofile::Selection selection{};
- bool request(double,double,uint32_t token,int64_t,workprofile::Selection current){selection=current;pending.token=token;pending.result=fields::Result{};pending.result.status=fields::Status::Found;pending.result.abValid=abValid;pending.result.outsideSign=outsideSign;pending.result.matches=matches;pending.result.alat=35.00001;pending.result.alon=136.900001;pending.result.blat=35.00031;pending.result.blon=136.900001;strcpy(pending.result.lot,"TEST");strcpy(pending.result.area,"100.0");available=true;return true;}
+ bool request(double,double,uint32_t token,int64_t,workprofile::Selection current){selection=current;pending.token=token;pending.result=fields::Result{};pending.result.status=fields::Status::Found;pending.result.abValid=abValid;pending.result.outsideSign=outsideSign;pending.result.matches=matches;pending.result.alat=alat;pending.result.alon=136.900001;pending.result.blat=35.00031;pending.result.blon=136.900001;strcpy(pending.result.lot,"TEST");strcpy(pending.result.area,"100.0");available=true;return true;}
  bool poll(Response& r){if(!available)return false;r=pending;available=false;return true;}
 }
 #include <atomic>
@@ -108,7 +108,8 @@ int main(){
  tap(640,465);assert(!fieldpopup::show&&gnav::fullMeter);
  key(3);assert(fieldpopup::abLoaded&&gnav::lineAB.offsetM==-.15);tap(640,465);
  sdfields::outsideSign=1;key(3);assert(fieldpopup::abLoaded&&gnav::lineAB.offsetM==.15);tap(640,465);
- sdfields::outsideSign=0;key(3);assert(!fieldpopup::abLoaded&&gnav::lineAB.offsetM==.15);tap(640,465);
+ sdfields::outsideSign=0;sdfields::alat=35.00002;key(3);
+ assert(fieldpopup::abLoaded&&gnav::lineAB.offsetM==0&&gnav::lineAB.a.lat==35.00002&&gnav::lineAB.widthCm==386&&!gnav::lineAB.locked&&!gnav::lineAB.reverse);tap(640,465);
  sdfields::outsideSign=-1;
  tap(100,25);assert(dash::nightMode&&gnav::fullMeter&&M5.Display.brightness==theme::night.brightness);
  tap(1094,350);assert(gnav::fullMeter); // gap
