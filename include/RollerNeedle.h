@@ -12,7 +12,7 @@
 #define RTK_ENABLE_ROLLER 1
 #endif
 #ifndef RTK_ROLLER_DIAGNOSTIC_ONLY
-#define RTK_ROLLER_DIAGNOSTIC_ONLY 1 // Keep torque disabled until runaway is diagnosed.
+#define RTK_ROLLER_DIAGNOSTIC_ONLY 1 // Keep AB automatic drive disabled until a jog has been verified.
 #endif
 
 // Only this worker uses the external I2C peripheral after begin().
@@ -93,9 +93,11 @@ static bool confirmedOff(){
 // Faults are latched until reboot. If communication is lost while driving,
 // keep attempting OFF; never automatically restart a faulted motor.
 static void latchFault(const char* reason){
-  Serial.printf("[ROLLER] FAULT: %s reg=0x%02X wire=%d\n",reason,failedReg,failedCode);
+  const uint8_t reg=failedReg;const int code=failedCode;
   state.store(State::StopUnknown);
-  if(!confirmedOff()){
+  const bool stopped=confirmedOff();
+  Serial.printf("[ROLLER] FAULT: %s reg=0x%02X wire=%d\n",reason,reg,code);
+  if(!stopped){
     Serial.println("[ROLLER] STOP not confirmed; disconnect motor power if unsafe");
     while(!confirmedOff())vTaskDelay(pdMS_TO_TICKS(PERIOD_MS));
   }
@@ -103,11 +105,52 @@ static void latchFault(const char* reason){
   Serial.println("[ROLLER] Motor OFF confirmed; reboot to retry");
   vTaskDelete(nullptr);
 }
-// Diagnosis intentionally never writes output=1. The operator can turn the
-// unloaded, unpowered-torque shaft slowly by hand to verify encoder feedback.
+// One explicitly requested, unloaded +5 degree jog per boot.
+// Automatic AB driving stays locked OFF; no motion until serial 'J'.
+static void jogTest(){
+  constexpr int32_t JOG_CURRENT_RAW=5000; // 50mA
+  constexpr uint32_t JOG_MS=700;
+  int32_t start=0,actual=0,speed=0,target=0,echo=0,limit=0;
+  uint8_t mode=0,out=1,err=0;
+  if(!confirmedOff()||!wr8(0x01,2)||!wr32(0x20,JOG_CURRENT_RAW)||
+     !wr8(0x0F,1)||!wr8(0x0A,1)){
+    latchFault("jog setup");return;
+  }
+  vTaskDelay(pdMS_TO_TICKS(100));
+  if(!rd8(0x01,mode)||mode!=2||!rd8(0x00,out)||out!=0||
+     !rd8(0x0D,err)||err||!rd32(0x20,limit)||limit!=JOG_CURRENT_RAW||
+     !rd32(0x90,start)||!roller_math::centerSafe(start)||
+     !rd32(0x60,speed)||speed<-100||speed>100){
+    latchFault("jog setup readback / shaft not stationary");return;
+  }
+  target=start+5*roller_math::RAW_PER_DEG;
+  if(!wr32(0x80,target)||!rd32(0x80,echo)||!roller_math::targetEchoOK(target,echo)){
+    latchFault("jog target readback");return;
+  }
+  Serial.printf("[ROLLER JOG] startRaw=%ld targetRaw=%ld limit=50mA\n",long(start),long(target));
+  const uint32_t started=millis();
+  if(!wr8(0x00,1)||!rd8(0x00,out)||out!=1){latchFault("jog enable");return;}
+  actual=start;
+  while(millis()-started<JOG_MS){
+    if(!rd32(0x90,actual)||!rd32(0x60,speed)||!roller_math::jogSafe(start,actual,speed)||
+       !rd8(0x0D,err)||err||!rd8(0x01,mode)||mode!=2||!rd8(0x00,out)||out!=1){
+      latchFault("jog range / speed / status");return;
+    }
+    // Stop as soon as the small commanded movement is reached.
+    if(roller_math::targetEchoOK(target,actual))break;
+    vTaskDelay(pdMS_TO_TICKS(20));
+  }
+  if(!confirmedOff()){latchFault("jog stop");return;}
+  if(!rd32(0x90,actual)){latchFault("jog final position");return;}
+  Serial.printf("[ROLLER JOG] OFF startRaw=%ld finalRaw=%ld deltaRaw=%ld deltaDeg=%+.2f\n",
+    long(start),long(actual),long(int64_t(actual)-start),
+    (double(actual)-double(start))/roller_math::RAW_PER_DEG);
+}
+// Passive diagnostics except for a single explicitly requested jog. 
 static void diagnostic(int32_t center){
   state.store(State::Diagnostic);
-  Serial.printf("[ROLLER] DIAG: auto drive LOCKED OFF, centerRaw=%ld\n",long(center));
+  Serial.printf("[ROLLER] DIAG: AB drive LOCKED OFF, centerRaw=%ld; J = one unloaded +5 degree test\n",long(center));
+  bool jogUsed=false;
   for(;;){
     uint8_t mode=0,out=1,err=0,motorStatus=0;
     int32_t actual=0,target=0,speed=0,vin=0,current=0;
@@ -119,7 +162,15 @@ static void diagnostic(int32_t center){
     }
     Serial.printf("[ROLLER DIAG] mode=%u out=%u status=%u E=%u raw=%ld targetRaw=%ld angle=%+.2f deg speed=%.2f rpm VIN=%.2f V I=%.2f mA\n",
       unsigned(mode),unsigned(out),unsigned(motorStatus),unsigned(err),long(actual),long(target),
-      (double(actual)-double(center))/10000.0,speed/100.0,vin/100.0,current/100.0);
+      (double(actual)-double(center))/roller_math::RAW_PER_DEG,speed/100.0,vin/100.0,current/100.0);
+    while(Serial.available()>0){
+      const int c=Serial.read();
+      if(c=='J'&&!jogUsed){
+        jogUsed=true;
+        jogTest();
+        break;
+      }
+    }
     vTaskDelay(pdMS_TO_TICKS(500));
   }
 }
