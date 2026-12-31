@@ -1,4 +1,8 @@
-# Tab5 X20P RTK Dashboard v0.7.3
+# Tab5 X20P RTK Dashboard v0.7.9 (main)
+
+## v0.7.9: SHP fallback and display rotation
+
+For a unique matching polygon with valid A/B coordinates, load its original AB line even when exterior direction cannot be determined. Apply 0 cm SHIFT in that case (reset previous offset); the popup reports AB registered / exterior unknown / 0 cm. If exterior direction is known, retain the existing 15 cm outward shift. Invalid AB, multiple matches and errors still retain the previous line. Rotate the display 180 degrees relative to v0.7.3. Roller485 is not included on main. Host synthetic SHP and mock dashboard/guidance tests passed; ESP32-P4 target build and physical screen rotation are not verified here.
 
 ## Git management
 
@@ -531,13 +535,13 @@ and reset the direction tracker (initial A->B, then automatic). The original A/B
 the exterior from SHP polygon area on both sides of the AB line in the
 same local metre-based frame as the guidance engine. Each ring must have
 at least 80% of its area on the same interior side; if the side cannot be
-determined, keep the previous AB line and display a warning. This is a
+determined, v0.7.9 loads the original valid AB line with SHIFT 0 cm and displays a warning (older versions kept the previous line). This is a
 15 cm translation relative to the stored straight AB line, not a 15 cm
 buffer around every point of the irregular polygon. Repeated SHP presses
 reset the shift to 15 cm rather than accumulating. Manual A/B registration
 does not receive this shift. No automatic NVS SAVE; the existing SAVE
 stores original A/B coordinates and width, not the runtime SHIFT. Reload
-via SHP to restore the automatic 15 cm shift.
+via SHP to restore the automatic 15 cm shift when exterior is known, or zero otherwise.
 Close the popup to return to the meter. If no match, invalid/missing AB,
 multiple matches, missing/corrupt files or SD error, retain the previous
 AB line. Multiple matches show first nondeleted field and count, no AB load.
