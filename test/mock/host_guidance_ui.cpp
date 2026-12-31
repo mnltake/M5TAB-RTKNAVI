@@ -80,6 +80,11 @@ static void fix(double lat,double lon,bool floating=false,double speed=0,double 
  hpEpoch.pair={true,hpEpoch.pvt,hpEpoch.hp};lastRx=now;
 }
 int main(){
+ char clockText[16];jstclock::format(true,1700000000,clockText,sizeof(clockText),false);
+ assert(!strcmp(clockText,"07:13"));
+ jstclock::format(true,1700000039,clockText,sizeof(clockText),false);assert(!strcmp(clockText,"07:13"));
+ jstclock::format(true,1700000040,clockText,sizeof(clockText),false);assert(!strcmp(clockText,"07:14"));
+ jstclock::format(true,1700000000,clockText,sizeof(clockText));assert(!strcmp(clockText,"07:13:20"));
  drawDashboard();assert(!strcmp(dash::cache[32].text,"--:--:--"));
  M5.Touch.t={700,25};dashboardTouch();drawDashboard();assert(dash::nightMode&&M5.Display.brightness==theme::night.brightness);
  dashboardTouch();drawDashboard();assert(!dash::nightMode&&M5.Display.brightness==theme::day.brightness);
@@ -191,13 +196,13 @@ int main(){
  auto savedLine=gnav::lineAB;
  guidanceMode=false;dash::diagnostic=false;gnav::fullMeter=true;
  dash::initialized=false;draw();
- press(K::Tab);assert(guidanceMode&&!gnav::fullMeter&&dash::cache[32].valid);
- press(K::Tab);assert(guidanceMode&&gnav::fullMeter&&dash::cache[32].valid);
+ press(K::Tab);assert(guidanceMode&&!gnav::fullMeter&&dash::cache[32].valid&&!strcmp(dash::cache[32].text,"--:--:--"));
+ press(K::Tab);assert(guidanceMode&&gnav::fullMeter&&dash::cache[32].valid&&!strcmp(dash::cache[32].text,"--:--"));
  // Meter repaint invalidates and redraws the time even if the second is unchanged.
  gnav::meterDirty=true;gnav::renderMeter(gnav::lineAB.solve(gnav::live(now).pos),"TEST",false);
- assert(!dash::cache[32].valid);gnav::draw();assert(dash::cache[32].valid);
+ assert(!dash::cache[32].valid);gnav::draw();assert(dash::cache[32].valid&&!strcmp(dash::cache[32].text,"--:--"));
 
- press(K::Tab);assert(!guidanceMode&&dash::diagnostic&&!gnav::meterReady&&dash::cache[32].valid);
+ press(K::Tab);assert(!guidanceMode&&dash::diagnostic&&!gnav::meterReady&&dash::cache[32].valid&&!strcmp(dash::cache[32].text,"--:--:--"));
  press(K::Night);assert(dash::nightMode&&M5.Display.brightness==theme::night.brightness&&dash::diagnostic);
  press(K::Night);assert(dash::nightMode);
  press(K::Day);assert(!dash::nightMode&&M5.Display.brightness==theme::day.brightness);
