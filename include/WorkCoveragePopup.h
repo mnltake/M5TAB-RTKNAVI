@@ -79,6 +79,32 @@ static void plot(Surface& d,int ox,int oy,bool fixed,abnav::Geo pos,const abnav:
    x=end;
   }
  }
+ // Plot guidance centerlines, not swath edges. Keep original AB and
+ // position marker above these overlays; recorded cells remain unchanged.
+ coverage::PassFrame pass;
+ if(!grid.needsField&&pass.init(grid.shape,ab)){
+  constexpr uint16_t passColor=0x0010,currentColor=0x07FF;
+  int skip=pass.stride(scale);
+  auto r=fixed?ab.solve(pos):abnav::Result{};
+  auto drawPass=[&](int lane,bool current){
+   pass.segments(grid.shape,lane,[&](abnav::Vec a,abnav::Vec b){
+    int x1=xx(a.e),y1=yy(a.n),x2=xx(b.e),y2=yy(b.n);
+    uint16_t color=current?currentColor:passColor;
+    d.drawLine(x1,y1,x2,y2,color);
+    if(current){
+     int dx=abs(x2-x1)<abs(y2-y1)?1:0,dy=1-dx;
+     d.drawLine(x1-dx,y1-dy,x2-dx,y2-dy,color);
+     d.drawLine(x1+dx,y1+dy,x2+dx,y2+dy,color);
+    }
+   });
+  };
+  for(int k=pass.first;k<=pass.last;k++)
+   if(k%skip==0&&(!r.valid||k!=r.lane))drawPass(k,false);
+  if(r.valid)drawPass(r.lane,true);
+  if(skip>1){
+   char b[32];snprintf(b,sizeof(b),"PASS 1/%d",skip);label(d,ox+12,oy+8,b,2,DASH_MUTED);
+  }
+ }
  for(unsigned j=0;j<grid.shape.parts;j++){
   unsigned start=grid.shape.starts[j],end=grid.shape.starts[j+1];
   for(unsigned i=start;i<end;i++){
@@ -115,7 +141,7 @@ static void draw(bool fixed,abnav::Geo pos,const abnav::Line& ab,workprofile::Se
  snprintf(b,sizeof(b),"DONE  %.2f a",grid.area()/100.0);label(d,900,208,b,3,DASH_GREEN);
  snprintf(b,sizeof(b),"%.1f %%",grid.percent());label(d,900,256,b,4,DASH_CYAN);
  d.fillRect(900,300,350,14,DASH_EDGE);int w=int(350*grid.percent()/100);if(w>0)d.fillRect(900,300,w,14,DASH_GREEN);
- snprintf(b,sizeof(b),"WIDTH %.2f m / GRID %.2f",ab.baseWidthCm/100.0,grid.cell);label(d,900,332,b,2,DASH_MUTED);
+ snprintf(b,sizeof(b),"WIDTH %.2f m / GRID %.2f",ab.widthCm/100.0,grid.cell);label(d,900,332,b,2,DASH_MUTED);
  bool profileOk=profileOK(s);
  const char* status=grid.needsField?"RESELECT SHP":!grid.ready?"NO FIELD":!profileOk?"CLEAR TO CHANGE WORK":!grid.recording?(gpioMode?(armed?"WAIT IMPLEMENT DOWN":"DISARMED"):"STOPPED"):!fixed?"WAIT RTK FIX":grid.prevValid?"RECORDING":"WAIT MOVEMENT / INSIDE";
  label(d,900,370,status,2,grid.recording&&fixed&&grid.prevValid?DASH_GREEN:DASH_AMBER);
@@ -124,8 +150,9 @@ static void draw(bool fixed,abnav::Geo pos,const abnav::Line& ab,workprofile::Se
  button(900,490,350,confirmClear?"CONFIRM CLEAR":"CLEAR MAP");
  button(900,622,350,"RETURN");
  d.fillRect(20,680,840,25,DASH_BG);
- label(d,20,683,"GRAY: FIELD  GREEN: WORKED  YELLOW: AB  RAM ONLY",2,DASH_MUTED);
+ label(d,20,683,"GRAY:FIELD GREEN:WORKED BLUE:PASS CYAN:CURRENT YELLOW:AB RAM ONLY",2,DASH_MUTED);
  dash::cache[32].valid=false;clockBadge(1000,18,240,DASH_BG,DASH_TEXT);
  dirty=false;lastDraw=now;
 }
 }
+
