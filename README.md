@@ -1,4 +1,8 @@
-# Tab5 X20P RTK Dashboard v0.8.2-dev (work coverage)
+# Tab5 X20P RTK Dashboard v0.8.3-dev (work coverage)
+
+## v0.8.3-dev: 作業MAPのPASSライン
+
+ABガイダンスと同じ実効作業幅（Wによる倍幅も含む）・SHIFT補正で平行な走行中心線を青色表示。RTK FIX時は現在選択中のPASSを水色で強調する。元のAB線は黄色、圃場内の作業済み範囲は緑のまま。圃場境界・穴で線を切り、狭い表示間隔では3px以上になるよう間引き（PASS 1/N表示、現在PASSは間引かない）。別圃場の再選択待ちはPASSを非表示にする。記録・作業スイッチ・全画面時計は変更なし。
 
 ## v0.8.2-dev: 全画面ガイダンスの時計
 
@@ -666,3 +670,4 @@ when reversing/backing up or turning, use discretion. Not auto steering.
 Host tests cover course accuracy decode, turn, stopped/poor heading, duplicate
 epochs, manual flip/resume, GPS-week rollover, normal/fullscreen mock UI,
 RTK FLOAT, and preservation of shifted geometry. Hardware build/test not done.
+
