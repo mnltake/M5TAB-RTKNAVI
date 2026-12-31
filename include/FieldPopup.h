@@ -69,8 +69,8 @@ static void draw(){
    jp(374,278,"面積",DASH_MUTED);
    char area[64];snprintf(area,sizeof(area),"%s ㎡",result.area);jp(374,314,area,DASH_CYAN);
    if(result.matches>1){char b[64];snprintf(b,sizeof(b),"%lu件該当・AB変更なし",(unsigned long)result.matches);jp(374,361,b,DASH_AMBER);}
-   else if(abLoaded)jp(374,361,"AB登録・圃場外側へ15cm",DASH_GREEN);
-   else if(result.abValid&&!result.outsideSign)jp(374,361,"AB外側判定不可・変更なし",DASH_AMBER);
+   else if(abLoaded&&result.outsideSign)jp(374,361,"AB登録・圃場外側へ15cm",DASH_GREEN);
+   else if(abLoaded)jp(374,361,"AB登録・外側不明（補正0cm）",DASH_AMBER);
    else jp(374,361,"AB未設定 / 不正・変更なし",DASH_AMBER);
  }else jp(374,235,message(result.status),result.status==fields::Status::Searching?DASH_CYAN:DASH_AMBER);
  if(result.status==fields::Status::Found)jp(620,405,logMessage(logStatus),logStatus==worklog::Status::Sent?DASH_GREEN:logStatus==worklog::Status::Pending?DASH_CYAN:DASH_AMBER);
