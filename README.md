@@ -1,4 +1,8 @@
-# Tab5 X20P RTK Dashboard v0.7.7 (guarded jog diagnostic)
+# Tab5 X20P RTK Dashboard v0.7.8 (power-gated jog diagnostic)
+
+## v0.7.8: 15 degree jog, power gate
+
+With all peripherals connected, the +5 degree test reported +3.4 degrees at OFF and the position returned past the start afterward; user did not see physical motion. Reported VIN 4.15 V and an earlier Tab5 brownout mean do not increase current with the existing low-voltage supply. Correct supply first, preferably an independent regulated 5 V Grove supply with common GND and the Tab5 EXT5V wire disconnected. With power off, disconnect the pointer. The serial J test remains one-shot per boot and requires five samples at or above 4.40 V over ~500 ms, plus another check before enable. Low VIN blocks the test. This conservative measured-VIN threshold is a project bench-test decision, not manufacturer UVLO. Jog +15 degrees at 100mA position-loop limit, with 700 ms nominal timeout, position/speed/status/VIN checks while energized and OFF readback before final/settled logs. Brownout or bus failure can still prevent software stop; disconnect motor power immediately on unexpected movement. AB drive remains disabled. PC math tests only; target build and hardware not verified.
 
 ## v0.7.7: measured position scale and one-shot jog
 
