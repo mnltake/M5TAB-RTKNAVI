@@ -31,6 +31,9 @@ struct Settings {
  char line_messageAPI_access_token[512]="";
  char BLEKEY_NAME[96]="ELECOM BT 10Keypad";
  char BLEKEY_ADDRESS[18]="";
+ bool WORK_SWITCH_GPIO=false;
+ int WORK_SWITCH_PIN=49,WORK_SWITCH_DEBOUNCE_MS=100;
+ bool WORK_SWITCH_ACTIVE_LOW=true;
 };
 enum class Status:uint8_t {NotRead,Ready,NoSD,BadFilesystem,Missing,Invalid,IOError};
 struct Report {Status status=Status::NotRead;unsigned line=0;const char* reason="";};
@@ -103,7 +106,8 @@ inline Report parse(const std::string& input,Settings& output){
  const char* keys[]={"APN","NTRIP_HOST","NTRIP_PORT","NTRIP_MOUNT","NTRIP_REQUIRE_AUTH",
  "NTRIP_USER","NTRIP_PASSWORD","CATM_RX_PIN","CATM_TX_PIN","CATM_BAUD","LOG_NMEA",
  "influxdb_host","influxdb_database","influxdb_token","influxdb_org","influxdb_measurement",
- "yahoo_api_appid","line_messageAPI_access_token","BLEKEY_NAME","BLEKEY_ADDRESS"};
+ "yahoo_api_appid","line_messageAPI_access_token","BLEKEY_NAME","BLEKEY_ADDRESS",
+ "WORK_SWITCH_MODE","WORK_SWITCH_PIN","WORK_SWITCH_ACTIVE_LOW","WORK_SWITCH_DEBOUNCE_MS"};
  size_t p=0;
  if(input.compare(0,3,"\xef\xbb\xbf")==0)p=3;
  while(p<input.size()){
@@ -115,8 +119,9 @@ inline Report parse(const std::string& input,Settings& output){
   auto l=trim(raw);if(l.empty()||l[0]=='#'||l[0]==';')continue;
   size_t eq=l.find('=');if(eq==std::string::npos)return {Status::Invalid,ln,"expected key=value"};
   auto k=trim(l.substr(0,eq)),v=trim(l.substr(eq+1));
-  int i=0;for(;i<20;i++)if(k==keys[i])break;
-  if(i==20)return {Status::Invalid,ln,"unknown key"};
+  constexpr int count=sizeof(keys)/sizeof(keys[0]);
+  int i=0;for(;i<count;i++)if(k==keys[i])break;
+  if(i==count)return {Status::Invalid,ln,"unknown key"};
   uint32_t bit=uint32_t(1)<<i;if(seen&bit)return {Status::Invalid,ln,"duplicate key"};seen|=bit;
   int n=0;bool ok=false;
   switch(i){
@@ -140,10 +145,20 @@ inline Report parse(const std::string& input,Settings& output){
    case 17:ok=copy(s.line_messageAPI_access_token,v);break;
    case 18:ok=!v.empty()&&copy(s.BLEKEY_NAME,v);break;
    case 19:ok=address(v)&&copy(s.BLEKEY_ADDRESS,v);break;
+   case 20:ok=v=="MANUAL"||v=="GPIO";if(ok)s.WORK_SWITCH_GPIO=v=="GPIO";break;
+   case 21:ok=number(v,49,50,s.WORK_SWITCH_PIN);break; // Ext.Port1 J9 pin 9 or 10
+   case 22:ok=boolean(v,s.WORK_SWITCH_ACTIVE_LOW);break;
+   case 23:ok=number(v,20,500,s.WORK_SWITCH_DEBOUNCE_MS);break;
   }
   if(!ok)return {Status::Invalid,ln,"invalid value"};
  }
  if(!seen)return {Status::Invalid,0,"no settings"};
+ // Fixed polarity per physical input. If omitted, infer from the pin.
+ // Explicit conflicting settings must not silently invert the work signal.
+ bool expectedLow=s.WORK_SWITCH_PIN==49;
+ if((seen&(uint32_t(1)<<22))&&s.WORK_SWITCH_ACTIVE_LOW!=expectedLow)
+  return {Status::Invalid,0,"work switch pin/polarity mismatch"};
+ s.WORK_SWITCH_ACTIVE_LOW=expectedLow;
  output=s;return {Status::Ready,0,""};
 }
 inline Report readFile(const char* path,Settings& output){

@@ -8,6 +8,7 @@
 #include "FieldPopup.h"
 #include "RainPopup.h"
 #include "WorkProfilePopup.h"
+#include "WorkCoveragePopup.h"
 namespace gnav {
 using abnav::Geo;
 using abnav::Result;
@@ -141,8 +142,7 @@ static void action(int index,const Live &v,uint32_t now){
     case 8:lineAB.changeWidth(1);say("Work width adjusted.");break;
     case 9:lineAB.changeWidth(10);say("Work width adjusted. AUTO line selection.");break;
     case 10:direction.flip(lineAB);say("DIR: manual flip; auto resumes on next confirmed turn.");break;
-    case 11: // reserved: no control action
-      break;
+    case 11: coverpopup::open();break;
   }
   markChanged();
 }
@@ -161,7 +161,7 @@ static void keyAction(int key){
   if(key==2){confirmKeyA=confirmNew=confirmLoad=false;openRain();return;}
   if(key==3){
     if(fieldpopup::show){fieldpopup::close();meterDirty=true;}
-    else {auto v=live(millis());confirmKeyA=confirmNew=confirmLoad=false;fieldpopup::start(v.usable,v.fix,v.pos.lat,v.pos.lon,selected);}
+    else {coverpopup::disarm();coverpopup::grid.needsField=true;auto v=live(millis());confirmKeyA=confirmNew=confirmLoad=false;fieldpopup::start(v.usable,v.fix,v.pos.lat,v.pos.lon,selected);}
     return;
   }
   if(key!=7)confirmKeyA=false;
@@ -203,7 +203,8 @@ static void toggleFullMeter(){
 // Modal dialogs consume keys; no underlying AB/work-history action leaks through.
 static void physicalKey(blekey::Key k){
   using K=blekey::Key;
-  if(!initialized)return;
+  if(!initialized&&!coverpopup::show)return;
+  if(coverpopup::show){if(k==K::Enter||k==K::Map){coverpopup::close();initialized=false;dash::initialized=false;meterDirty=true;}return;}
   if(profilepopup::show){
     if(k==K::Enter){profilepopup::close();initialized=false;meterDirty=true;}
     return;
@@ -224,10 +225,12 @@ static void physicalKey(blekey::Key k){
 static void touch(){
   if(!M5.Touch.getCount())return;
   auto t=M5.Touch.getDetail();if(!t.wasPressed())return;
-  if(!initialized)return;
+  if(!initialized&&!coverpopup::show)return;
+  if(coverpopup::show){coverpopup::touch(t.x,t.y,selected,millis());if(!coverpopup::show){initialized=false;dash::initialized=false;meterDirty=true;}return;}
   if(profilepopup::show){
     auto a=profilepopup::touch(t.x,t.y);
     if(a==profilepopup::Action::Apply){
+      if(coverpopup::gpioMode&&(selected.machine!=profilepopup::pending.machine||selected.operation!=profilepopup::pending.operation))coverpopup::disarm();
       selected=profilepopup::pending;applyWidth();
       bool ok=saveProfile();say(ok?"Work profile saved. Default width applied.":"Work profile active, but flash save failed.");
       profilepopup::close();initialized=false;meterDirty=true;
@@ -273,7 +276,7 @@ static void touch(){
   for(int row=0;row<2;row++)for(int col=0;col<6;col++){
     int x=16+col*210,y=540+row*64;
     if(t.x>=x&&t.x<x+198&&t.y>=y&&t.y<y+54){
-      if(row*6+col!=11)action(row*6+col,live(millis()),millis());
+      action(row*6+col,live(millis()),millis());
       return;
     }
   }
@@ -295,11 +298,7 @@ static void controls(bool fixed,bool usable){
   drawButton(2,1,"WIDTH +1cm");
   drawButton(3,1,"WIDTH +10cm");
   char dir[24];snprintf(dir,sizeof(dir),"%s %s",direction.mode(),lineAB.reverse?"B -> A":"A -> B");drawButton(4,1,dir);
-  // Last cell is an informational width badge, not a button.
-  char b[32];snprintf(b,sizeof(b),"%.2f m%s",lineAB.widthCm/100.0,lineAB.doubleWidth?" x2":"");
-  int x=16+5*210,y=604;
-  M5.Display.fillRoundRect(x,y,198,54,8,dash::DASH_PANEL);
-  dash::label(M5.Display,x+12,y+17,b,3,dash::DASH_CYAN);
+  drawButton(5,1,coverpopup::grid.recording?"MAP (REC)":coverpopup::armed?"MAP (ARM)":"WORK MAP");
 }
 static void drawKeypad(bool usable){
   using namespace dash;
@@ -486,15 +485,17 @@ static void coordRows(int key,int y,const Geo&g,bool valid){
 }
 static void draw(){
   using namespace dash;
-  if(!initialized)open();
   uint32_t now=millis(); Live v=live(now); Result r;
+  if(coverpopup::show){coverpopup::draw(v.fix,v.pos,lineAB,selected,now);return;}
+  if(!initialized)open();
   if(confirmKeyA&&now-keyAAt>4000){confirmKeyA=false;controlsDirty=true;say("A replacement cancelled.");}
   if(fieldpopup::update()){
     const auto& f=fieldpopup::result;
+    coverpopup::grid.load(f);
     if(f.status==fields::Status::Found&&f.matches==1&&f.abValid){
       abnav::Line candidate=lineAB;
       if(candidate.setA({f.alat,f.alon})&&candidate.setB({f.blat,f.blon})){
-        candidate.offsetM=fields::SHP_OFFSET_M*f.outsideSign; // ambiguous (0): use original AB, no shift
+        candidate.offsetM=fields::SHP_OFFSET_M*f.outsideSign; // ambiguous (0): original AB, no shift
         lineAB=candidate;direction.reset();fieldpopup::abLoaded=true;markChanged();
         say(f.outsideSign?"SHP: AB line shifted 15 cm outward.":"SHP: original AB loaded; exterior ambiguous, SHIFT 0 cm.");
       }
@@ -519,10 +520,10 @@ static void draw(){
   if(fieldpopup::show)fieldpopup::draw();else renderMeter(r,msg,v.usable&&!v.fix);
   const uint16_t gnssColor=v.fix?DASH_GREEN:v.usable?DASH_AMBER:DASH_RED;
   if(fullMeter){
-    // 8 characters x 24px (Font0 size 4), centered at x=640.
+    // 5 characters x 24px (Font0 size 4), centered at x=640.
     // Use the dial face background, or base background when an SHP popup
     // has prevented the dial from being redrawn after opening/theme change.
-    clockBadge(544,634,192,meterPainted?palette.face:DASH_BG,DASH_TEXT,4);
+    clockBadge(580,634,120,meterPainted?palette.face:DASH_BG,DASH_TEXT,4,false);
     bleBadge(28,680,234,DASH_PANEL);
     snprintf(b,sizeof(b),"%.2f m%s",lineAB.widthCm/100.0,lineAB.doubleWidth?" x2":"");
     cell(0,28,96,234,43,b,4,DASH_CYAN);
@@ -594,7 +595,7 @@ static void draw(){
 // Tab cycles the four base screens. Modal dialogs stay open until their
 // existing close/cancel actions; pending settings and SHP results are not lost.
 static void nextScreen(){
-  if(guidanceMode&&(profilepopup::show||rainpopup::show||fieldpopup::show))return;
+  if(coverpopup::show||(guidanceMode&&(profilepopup::show||rainpopup::show||fieldpopup::show)))return;
   if(!guidanceMode){
     if(dash::diagnostic){dash::diagnostic=false;} // diagnostics -> dashboard
     else {guidanceMode=true;gnav::fullMeter=false;} // dashboard -> guidance
@@ -613,6 +614,7 @@ static void physicalTheme(bool night){
   gnav::initialized=false;gnav::meterDirty=true;
   gnav::confirmNew=gnav::confirmLoad=gnav::confirmKeyA=false;
   // Preserve modal contents, queries, and uncommitted profile choice.
+  if(coverpopup::show)coverpopup::dirty=true;
   if(profilepopup::show)profilepopup::dirty=true;
   if(rainpopup::show)rainpopup::dirty=true;
   if(fieldpopup::show)fieldpopup::dirty=true;
@@ -622,9 +624,21 @@ static void physicalKey(blekey::Key key){
   using K=blekey::Key;
   if(key==K::Tab){nextScreen();return;}
   if(key==K::Night||key==K::Day){physicalTheme(key==K::Night);return;}
+  if(coverpopup::show){gnav::physicalKey(key);return;}
+  if(key==K::Map){
+    // A map overlay preserves the current base screen and recording state.
+    // Do not cover an existing modal or abandon a pending SHP query.
+    if(profilepopup::show||rainpopup::show||fieldpopup::show)return;
+    gnav::initProfile();
+    gnav::confirmNew=gnav::confirmLoad=gnav::confirmKeyA=false;
+    coverpopup::open();return;
+  }
   if(guidanceMode)gnav::physicalKey(key);
-  // On dashboard/diagnostics, only 0 may enter guidance. No work actions.
+  // On dashboard/diagnostics, only 0 may enter guidance. No AB actions.
   else if(key==K::N0){guidanceMode=true;gnav::initialized=false;}
+}
+static void screenTouch(){
+  if(coverpopup::show||guidanceMode)gnav::touch();else dashboardTouch();
 }
 static void draw(){
   // Preserve original FIX-rate observation across both screens.
@@ -634,5 +648,8 @@ static void draw(){
   bool ga=fresh&&gga.received&&now-gga.stamp<3000;
   Fix v=pu?pvt:gga;
   fixTime.sample(now,pu||ga,(pu||ga)&&v.valid&&v.quality==4);
-  if(guidanceMode)gnav::draw();else drawDashboard();
+  auto sample=gnav::live(now);
+  coverpopup::grid.sample(sample.fix,sample.pos,sample.tow,now,sample.speed,gnav::lineAB.baseWidthCm,gnav::selected);
+  if(coverpopup::show)coverpopup::draw(sample.fix,sample.pos,gnav::lineAB,gnav::selected,now);
+  else if(guidanceMode)gnav::draw();else drawDashboard();
 }

@@ -66,6 +66,8 @@ namespace rain { static Job last{}; Status submit(Job j){last=j;return Status::N
 #include "BleKeyInput.h"
 namespace blekey { Snapshot snapshot(){return {State::Ready,-1};} }
 #include "Dashboard.h"
+// Reproduce the Arduino.h macro while compiling the complete UI.
+#define bit(b) (1UL << (b))
 #include "Guidance.h"
 static void tap(int x,int y){M5.Touch.t={x,y};gnav::touch();gnav::draw();}
 static void key(int k){int idx=(7-k)/3; // use actual layout mapping
@@ -77,7 +79,37 @@ static void fix(double lat,double lon,bool floating=false,double speed=0,double 
  hpEpoch.hp={true,true,now,now,lat,lon,0,.01,.02};
  hpEpoch.pair={true,hpEpoch.pvt,hpEpoch.hp};lastRx=now;
 }
+static void testPassLines(){
+ fields::MapGeometry g;
+ g.origin={35,136.9};g.parts=2;g.count=10;g.starts[1]=5;g.starts[2]=10;
+ fields::MapVertex verts[]={{0,0},{10,0},{10,10},{0,10},{0,0},
+                           {4,4},{6,4},{6,6},{4,6},{4,4}};
+ memcpy(g.vertices,verts,sizeof(verts));
+ abnav::Line ab;assert(ab.setA(g.origin)&&ab.setB({35.0003,136.9}));
+ ab.offsetM=1;
+ coverage::PassFrame p;assert(p.init(g,ab)&&p.first==0&&p.last==4);
+ assert(p.stride(10)==1&&p.stride(.5)==3);
+ int count=0;double length=0;
+ p.segments(g,2,[&](abnav::Vec a,abnav::Vec b){
+  assert(fabs(a.e-5)<1e-6&&fabs(b.e-5)<1e-6);
+  assert((a.n<1e-6&&fabs(b.n-4)<1e-6)||(fabs(a.n-6)<1e-6&&fabs(b.n-10)<1e-6));
+  length+=hypot(b.e-a.e,b.n-a.n);++count;
+ });
+ assert(count==2&&fabs(length-8)<1e-6);
+ count=0;p.segments(g,1,[&](abnav::Vec a,abnav::Vec b){assert(fabs(a.e-3)<1e-6&&fabs(b.n-a.n-10)<1e-6);++count;});assert(count==1);
+ assert(ab.setDouble(true));ab.reverse=true;
+ assert(p.init(g,ab)&&p.first==0&&p.last==2);
+ count=0;p.segments(g,1,[&](abnav::Vec a,abnav::Vec b){assert(fabs(a.e-5)<1e-6);++count;});assert(count==2);
+ ab.offsetM=100;assert(p.init(g,ab)&&p.last<0);
+ ab.newAB();assert(!p.init(g,ab));
+}
 int main(){
+ testPassLines();
+ char clockText[16];jstclock::format(true,1700000000,clockText,sizeof(clockText),false);
+ assert(!strcmp(clockText,"07:13"));
+ jstclock::format(true,1700000039,clockText,sizeof(clockText),false);assert(!strcmp(clockText,"07:13"));
+ jstclock::format(true,1700000040,clockText,sizeof(clockText),false);assert(!strcmp(clockText,"07:14"));
+ jstclock::format(true,1700000000,clockText,sizeof(clockText));assert(!strcmp(clockText,"07:13:20"));
  drawDashboard();assert(!strcmp(dash::cache[32].text,"--:--:--"));
  M5.Touch.t={700,25};dashboardTouch();drawDashboard();assert(dash::nightMode&&M5.Display.brightness==theme::night.brightness);
  dashboardTouch();drawDashboard();assert(!dash::nightMode&&M5.Display.brightness==theme::day.brightness);
@@ -189,13 +221,13 @@ int main(){
  auto savedLine=gnav::lineAB;
  guidanceMode=false;dash::diagnostic=false;gnav::fullMeter=true;
  dash::initialized=false;draw();
- press(K::Tab);assert(guidanceMode&&!gnav::fullMeter&&dash::cache[32].valid);
- press(K::Tab);assert(guidanceMode&&gnav::fullMeter&&dash::cache[32].valid);
+ press(K::Tab);assert(guidanceMode&&!gnav::fullMeter&&dash::cache[32].valid&&!strcmp(dash::cache[32].text,"--:--:--"));
+ press(K::Tab);assert(guidanceMode&&gnav::fullMeter&&dash::cache[32].valid&&!strcmp(dash::cache[32].text,"--:--"));
  // Meter repaint invalidates and redraws the time even if the second is unchanged.
  gnav::meterDirty=true;gnav::renderMeter(gnav::lineAB.solve(gnav::live(now).pos),"TEST",false);
- assert(!dash::cache[32].valid);gnav::draw();assert(dash::cache[32].valid);
+ assert(!dash::cache[32].valid);gnav::draw();assert(dash::cache[32].valid&&!strcmp(dash::cache[32].text,"--:--"));
 
- press(K::Tab);assert(!guidanceMode&&dash::diagnostic&&!gnav::meterReady&&dash::cache[32].valid);
+ press(K::Tab);assert(!guidanceMode&&dash::diagnostic&&!gnav::meterReady&&dash::cache[32].valid&&!strcmp(dash::cache[32].text,"--:--:--"));
  press(K::Night);assert(dash::nightMode&&M5.Display.brightness==theme::night.brightness&&dash::diagnostic);
  press(K::Night);assert(dash::nightMode);
  press(K::Day);assert(!dash::nightMode&&M5.Display.brightness==theme::day.brightness);
@@ -223,5 +255,74 @@ int main(){
  assert(gnav::lineAB.a.lat==savedLine.a.lat&&gnav::lineAB.b.lat==savedLine.b.lat&&gnav::lineAB.widthCm==savedLine.widthCm);
  press(K::Tab);assert(!guidanceMode&&dash::diagnostic);
  press(K::Tab);assert(!guidanceMode&&!dash::diagnostic);
+ // Map shortcut opens/closes from all four screens without changing the base.
+ press(K::Map);assert(coverpopup::show&&!guidanceMode&&!dash::diagnostic);
+ press(K::Tab);assert(coverpopup::show&&!guidanceMode&&!dash::diagnostic);
+ press(K::N0);assert(coverpopup::show&&!guidanceMode);
+ press(K::Map);assert(!coverpopup::show&&!guidanceMode&&!dash::diagnostic);
+ press(K::Tab);assert(guidanceMode&&!gnav::fullMeter);
+ press(K::Map);assert(coverpopup::show&&guidanceMode&&!gnav::fullMeter);
+ press(K::Map);assert(!coverpopup::show&&guidanceMode&&!gnav::fullMeter);
+ press(K::Tab);assert(gnav::fullMeter);
+ press(K::Map);assert(coverpopup::show&&gnav::fullMeter);
+ press(K::Enter);assert(!coverpopup::show&&gnav::fullMeter);
+ press(K::N1);assert(rainpopup::show);
+ press(K::Map);assert(!coverpopup::show&&rainpopup::show);
+ press(K::Enter);
+ press(K::N3);assert(fieldpopup::show);
+ press(K::Map);assert(!coverpopup::show&&fieldpopup::show);
+ press(K::Enter);
+ tap(1140,25);assert(profilepopup::show);
+ press(K::Map);assert(!coverpopup::show&&profilepopup::show);
+ press(K::Enter);
+ press(K::Tab);assert(!guidanceMode&&dash::diagnostic);
+ press(K::Map);assert(coverpopup::show&&!guidanceMode&&dash::diagnostic);
+ M5.Touch.t={1000,650};screenTouch();draw();
+ assert(!coverpopup::show&&!guidanceMode&&dash::diagnostic);
+ press(K::Tab);assert(!guidanceMode&&!dash::diagnostic);
+ // Coverage screen uses the spare bottom-right cell, preserves the Tab cycle.
+ press(K::N0);assert(guidanceMode&&!gnav::fullMeter);
+ fields::Result f;f.status=fields::Status::Found;f.matches=1;f.record=42;strcpy(f.lot,"TEST MAP");
+ f.map.origin={35,136.9};f.map.parts=1;f.map.count=5;f.map.starts[1]=5;
+ fields::MapVertex verts[]={{0,0},{20,0},{20,20},{0,20},{0,0}};
+ memcpy(f.map.vertices,verts,sizeof(verts));assert(coverpopup::grid.load(f));
+ tap(1160,630);assert(coverpopup::show);
+ tap(1000,450);assert(coverpopup::grid.recording);
+ press(K::Tab);assert(coverpopup::show);
+ press(K::Day);assert(coverpopup::show);
+ press(K::Map);assert(!coverpopup::show&&coverpopup::grid.recording);
+ now+=200;fix(35.00002,136.90002,false,3.6);draw();
+ now+=200;fix(35.000022,136.90002,false,3.6);draw();
+ assert(coverpopup::grid.worked>0);
+ tap(1160,630);assert(coverpopup::show);
+ tap(1000,450);assert(!coverpopup::grid.recording);
+ tap(1000,510);assert(coverpopup::grid.worked>0);
+ tap(1000,510);assert(!coverpopup::grid.worked);
+ tap(1000,650);assert(!coverpopup::show);
+ // Automatic switch arming must never start from contact alone.
+ coverpopup::configureSwitch(true,100);
+ now+=200;coverpopup::serviceSwitch(true,now,gnav::selected);
+ now+=100;coverpopup::serviceSwitch(true,now,gnav::selected);
+ assert(!coverpopup::armed&&!coverpopup::grid.recording);
+ tap(1160,630);assert(coverpopup::show);
+ tap(1000,450);assert(coverpopup::armed&&!coverpopup::grid.recording);
+ coverpopup::serviceSwitch(true,now,gnav::selected);assert(coverpopup::grid.recording);
+ press(K::Map);assert(!coverpopup::show&&coverpopup::armed&&coverpopup::grid.recording);
+ now+=200;fix(35.00002,136.90002,false,3.6);coverpopup::serviceSwitch(true,now,gnav::selected);draw();
+ now+=200;fix(35.000022,136.90002,false,3.6);coverpopup::serviceSwitch(true,now,gnav::selected);draw();
+ assert(coverpopup::grid.worked>0);
+ auto worked=coverpopup::grid.worked;
+ coverpopup::serviceSwitch(false,now+1,gnav::selected);assert(coverpopup::armed&&!coverpopup::grid.recording);
+ now+=200;fix(35.000024,136.90002,false,3.6);draw();assert(coverpopup::grid.worked==worked);
+ coverpopup::serviceSwitch(true,now,gnav::selected);assert(!coverpopup::grid.recording);
+ coverpopup::serviceSwitch(true,now+100,gnav::selected);assert(coverpopup::grid.recording);
+ tap(1160,630);tap(1000,450);assert(!coverpopup::armed&&!coverpopup::grid.recording);
+ coverpopup::serviceSwitch(true,now+110,gnav::selected);assert(!coverpopup::grid.recording);
+ tap(1000,650);
+ // New SHP request always disarms, even if the switch is closed.
+ coverpopup::toggleRecord(gnav::selected);assert(coverpopup::armed);
+ key(3);assert(!coverpopup::armed&&!coverpopup::grid.recording);
+ tap(640,465);
  draw();puts("Mock dashboard/guidance: Tab cycle, direct Day/Night, modal preservation, existing controls PASS");
 }
+

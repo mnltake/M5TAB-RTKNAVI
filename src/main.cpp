@@ -1,4 +1,4 @@
-// Ver.0.7.9 pioarduino: Tab5 + EVK-X20P native USB CDC + Cat.M LTE/NTRIP.
+// Ver.0.8.2-dev pioarduino: Tab5 + EVK-X20P native USB CDC + Cat.M LTE/NTRIP.
 // ESP-IDF 5.5.2; retain the previously verified (5.4.x) FS workaround, re-test on hardware.
 // No persistent GNSS configuration is changed. RTCM3 corrections are forwarded.
 // Unplug EVK-X20P before boot; plug in after "Connect EVK-X20P".
@@ -337,11 +337,12 @@ static void drawDiagnostic(){
 #include "Guidance.h"
 void setup(){
   auto cfg=M5.config();M5.begin(cfg);Serial.begin(115200);
+  // Keep the previous landscape selection, rotated 180 degrees (not mirrored).
   M5.Display.setRotation(3);if(M5.Display.width()<M5.Display.height())M5.Display.setRotation(2);M5.Display.fillScreen(TFT_BLACK);M5.Display.setTextSize(2);M5.Display.setTextColor(TFT_WHITE,TFT_BLACK);
-  M5.Display.setCursor(12,20);M5.Display.printf("EVK-X20P RTK LTE-M MONITOR  v0.7.9  /  IDF %s",esp_get_idf_version());
+  M5.Display.setCursor(12,20);M5.Display.printf("EVK-X20P RTK LTE-M MONITOR  v0.8.3-dev  /  IDF %s",esp_get_idf_version());
   M5.Display.setBrightness(theme::day.brightness);
   M5.Power.setExtOutput(true);
-  Serial.printf("ESP-IDF %s / Arduino project v0.7.9\n",esp_get_idf_version());
+  Serial.printf("ESP-IDF %s / Arduino project v0.8.3-dev\n",esp_get_idf_version());
 #if defined(CONFIG_USB_HOST_HUBS_SUPPORTED) && CONFIG_USB_HOST_HUBS_SUPPORTED
   Serial.println("SDK: USB hub support ENABLED");
 #else
@@ -359,6 +360,10 @@ void setup(){
     rtkcfg::historyReady()?"READY":"NOT CONFIGURED",
     rtkcfg::rainReady()?"READY":"NOT CONFIGURED");
   M5.Display.setCursor(12,100);M5.Display.print(rtkcfg::statusName(cr.status));
+  bool gpioSwitch=rtkcfg::loaded()&&rtkcfg::data.WORK_SWITCH_GPIO;
+  coverpopup::configureSwitch(gpioSwitch,rtkcfg::data.WORK_SWITCH_DEBOUNCE_MS);
+  if(gpioSwitch){pinMode(rtkcfg::data.WORK_SWITCH_PIN,INPUT_PULLUP);Serial.printf("[WORKSW] Ext.Port1 GPIO%d active %s (DOWN = %s)\n",rtkcfg::data.WORK_SWITCH_PIN,rtkcfg::data.WORK_SWITCH_ACTIVE_LOW?"LOW":"HIGH",rtkcfg::data.WORK_SWITCH_ACTIVE_LOW?"CLOSED":"OPEN");}
+  else Serial.println("[WORKSW] MANUAL");
   usb_host_config_t hc={};hc.skip_phy_setup=false;hc.intr_flags=ESP_INTR_FLAG_LEVEL1;
   esp_err_t e=usb_host_install(&hc);
   if(e!=ESP_OK){setLink(esp_err_to_name(e));blekey::begin();draw();return;}
@@ -395,13 +400,18 @@ void loop(){
     for(size_t i=0;i<pendingCount;i++)inspectDevice(pending[i]);
     pendingCount=0;serviceUSB();
   }else delay(50);
-  if(guidanceMode)gnav::touch();else dashboardTouch();
+  screenTouch();
   // Only the main loop operates UI/GNSS state. At most one fresh physical key per cycle.
   blekey::Event event;
   if(blekey::poll(event)){
     Serial.printf("[KEY] %s\n",blekey::label(event.key));
     physicalKey(event.key);
   }
+  if(coverpopup::gpioMode){
+    bool changed=coverpopup::serviceSwitch(worksw::isDown(digitalRead(rtkcfg::data.WORK_SWITCH_PIN)==HIGH,rtkcfg::data.WORK_SWITCH_ACTIVE_LOW),millis(),gnav::selected);
+    if(changed){gnav::controlsDirty=true;Serial.printf("[WORKSW] %s armed=%d recording=%d\n",coverpopup::workInput.active?"ON":"OFF",int(coverpopup::armed),int(coverpopup::grid.recording));}
+  }
   static uint32_t next=0;
   if(millis()-next>=200){next=millis();draw();}
 }
+

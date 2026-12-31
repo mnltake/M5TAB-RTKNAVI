@@ -1,3 +1,12 @@
+【v0.8.0-dev 作業マップ】
+SHPで圃場を選択 → CLOSE → 通常Guidanceの右下WORK MAP → START。
+STOPで停止、RETURNでガイダンスへ戻ります。記録中は他画面でも継続。
+作業面積は概算、25cm～1m格子。RTK FIXの連続測位のみ。
+作業機を上げた時はSTOP（自動判定なし）。Wの倍幅は記録幅に反映しません。
+CLEAR MAPを4秒以内に2回押すとRAMの作業済み範囲を消去します。
+別圃場は消去後SHPで再選択してください。電源OFFで記録は消えます。
+SD保存・復元は次段階、実機未検証の開発版です。
+
 【Git管理版の注意】
 Gitの設定例は config.example.ini。コピーしてconfig.iniに改名した上でSDカードに置く。
 実際のconfig.ini、SHP圃場データ、ビルド出力はGit管理対象外。

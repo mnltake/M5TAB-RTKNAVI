@@ -1,8 +1,69 @@
-# Tab5 X20P RTK Dashboard v0.7.9 (main)
+# Tab5 X20P RTK Dashboard v0.8.3-dev (work coverage)
 
-## v0.7.9: SHP fallback and display rotation
+## v0.8.3-dev: 作業MAPのPASSライン
 
-For a unique matching polygon with valid A/B coordinates, load its original AB line even when exterior direction cannot be determined. Apply 0 cm SHIFT in that case (reset previous offset); the popup reports AB registered / exterior unknown / 0 cm. If exterior direction is known, retain the existing 15 cm outward shift. Invalid AB, multiple matches and errors still retain the previous line. Rotate the display 180 degrees relative to v0.7.3. Roller485 is not included on main. Host synthetic SHP and mock dashboard/guidance tests passed; ESP32-P4 target build and physical screen rotation are not verified here.
+ABガイダンスと同じ実効作業幅（Wによる倍幅も含む）・SHIFT補正で平行な走行中心線を青色表示。RTK FIX時は現在選択中のPASSを水色で強調する。元のAB線は黄色、圃場内の作業済み範囲は緑のまま。圃場境界・穴で線を切り、狭い表示間隔では3px以上になるよう間引き（PASS 1/N表示、現在PASSは間引かない）。別圃場の再選択待ちはPASSを非表示にする。記録・作業スイッチ・全画面時計は変更なし。
+
+## v0.8.2-dev: 全画面ガイダンスの時計
+
+全画面メーターの時計は日本時間の時分 (HH:MM)、未同期時は --:--。従来と同じFont0サイズ4・中央下部、5文字分の幅120pxで中心x=640。通常画面と診断画面の秒表示、UTCのシステム時刻、MAPとSHPは変更なし。
+
+## v0.8.1-dev: SHP AB外側判定不可時の処理
+
+main v0.7.9と同様、SHPが1圃場に一致しAB座標が有効であれば、外側判定不可でも元のABを登録しSHIFTを0cmにする（以前のSHIFTは引き継がない）。外側判定可能なら従来通り外側へ15cm補正。座標不正・複数圃場・検索エラー時は前のABを保持する。SHPポップアップに「AB登録・外側不明（補正0cm）」と表示する。作業MAP、テンキー .、GPIO49/50作業スイッチ、180°反転を維持。Roller485機能は含まない。SHP合成データと模擬UI（MAPキー、作業スイッチ含む）のPCテスト合格。実機ビルド未確認。
+
+## v0.8.0-dev: テンキー . で作業マップ
+
+ELECOMの小数点キー（HID 0x63、通常のピリオド 0x37にも対応）で作業済み範囲マップを表示。Dashboard / Guidance / Guidance Fullscreen / Diagnostics のどの画面でも開き、もう一度 . または Enter / RETURN で元の画面に戻る。表示切替でARMや記録状態は変更しない。Rain・SHP・作業設定の表示中は . を無視し、保留中の処理を維持する。Tabの4画面切替は従来通り（マップ表示中は無効）。実機のHIDコード・SDKビルドは要確認。
+
+## v0.8.0-dev: 画面180°回転 / Ext.Port1 作業機昇降スイッチ（GPIO49 / GPIO50）
+
+従来の横画面を180°回転（rotation 1 → 3、fallback 0 → 2）。画面全体を回転させ、既存のM5Unifiedタッチ座標変換を使用する。個別の座標反転は加えない。AB線の左右判定・地図の北上固定は変更しない。
+
+Tab5公式回路図 J9 (2×5 EXT) の pin 9 = GPIO49、pin 10 = GPIO50、pin 1/3/4 = GND、pin 6 = 3.3V。現物の表示・コネクタ向きを確認すること。HVIN/5Vは信号に接続しない。
+GPIOとGND間の無電圧接点をINPUT_PULLUPで読む。以下のどちらか一方をSDのconfig.iniで選択する。
+
+| Pin | 下降（記録ON） | 上昇（記録OFF） | 極性 |
+|---|---|---|---|
+| GPIO49 (pin 9) | 閉 / LOW | 開 / HIGH | true |
+| GPIO50 (pin 10) | 開 / HIGH | 閉 / LOW | false |
+
+GPIO50の場合（既存キーを置き換え、重複させない）:
+```ini
+WORK_SWITCH_MODE=GPIO
+WORK_SWITCH_PIN=50
+WORK_SWITCH_ACTIVE_LOW=false
+WORK_SWITCH_DEBOUNCE_MS=100
+```
+GPIO49の場合は PIN=49、ACTIVE_LOW=true。極性キーを省略するとピンから自動決定する。明示した極性がピンと矛盾する場合はconfigを無効とする。再起動で反映。
+GPIO49では開放・断線がOFFになるが、GPIO50の下降=開では断線もONと区別できないため注意（ARM前に接点を確認、不要時はDISARM）。長い農機配線は絶縁・サージ対策済み接点インターフェースを使う。12/24Vの直接入力不可。
+旧config/既定のMANUALは従来START/STOP。GPIOモードでは SHPで圃場を選択し、WORK MAPのARMを押すと自動記録を許可。下降信号が100ms連続で開始、上昇信号を観測したら直ちに停止。500msを超えるポーリング間隔では再デバウンスする。DISARMで許可解除。CLEAR・別の機械/作業を選択・SHP再検索でも解除。
+ARM中はマップ画面以外でも記録。RTK FIX・圃場内・速度等の既存条件は維持。画面にはSW DOWN/ON または SW UP/OFF。農機の駆動/昇降を制御する出力はない。
+センサーの位置と記録タイミングは機種ごとに実機確認が必要。画面描画・USB処理等で入力の観測が遅れることがある。SDへのマップ保存は未実装。PCテストで両極性・デバウンスとARM/解除、既存画面動作を確認。実機の回転・タッチは要確認。
+
+## v0.8.0-dev: SHPタスクのスタック対策
+
+実機の stack overflow (shp_sd) に対し、スタックを16 KiBから24 KiBへ拡大。
+SHP検索の結果・一時領域とGUI受信結果をタスク専用static領域へ移動し、大きなResultの値渡し・戻り値一時領域を排除。
+検索のたびに結果の有効フラグ/件数をリセットし、既存のFreeRTOSキューによるコピーで受け渡す。
+シリアルの stack min-free はタスクの過去最小空きスタックを確認するための表示（ESP-IDF: bytes）。
+実機でのスタック余裕・繰り返しSHP動作は要確認。
+
+## v0.8.0-dev: 作業済み範囲のマッピング（初期実験版）
+
+1. Guidance で圃場内から SHP を押す。従来の圃場検索・AB登録・履歴送信は維持。
+2. SHPを閉じ、通常 Guidance の右下 WORK MAP を押す（旧幅表示セル）、またはテンキーの . を押す。
+3. START で手動記録開始。STOP で停止。RETURN / BLE Enter / . で元の画面へ戻る。
+4. START中は通常のガイダンスや Dashboard に戻っても記録する。Tabの4画面切替は従来通り（マップ表示中は閉じてから）。
+5. CLEAR MAP は4秒以内の2回タップで消去。別圃場へ切替時は記録を停止し、既存作業済み範囲がある場合は消去してから SHP を再実行する。作業種類・機械を変えた場合も消去後に新しいセッションを開始する。
+
+地図は北上固定。SHP輪郭・穴・複数リング、現位置（FIXのみ）、AB元線（両端が地図内の場合）を表示。
+圃場面積は CHISEKI ではなくポリゴンから算出した格子面積。作業幅は WIDTH の実幅（baseWidthCm）を使う。Wの倍幅はガイダンス用パス間隔であり作業実幅とはみなさない。
+有効な最新のHP/PVT RTK FIX、速度0.3 km/h以上、圃場内の連続した異なる測位epochのみを記録。1秒超のGNSS時刻差、1.2秒超の受信間隔、ジャンプ、幅変更をまたいでは塗らない。作業幅の帯を格子中心で近似し、重複セルは加算しない。穴・圃場外は除外。
+格子25cmを基本とし、圃場サイズに合わせ50cm/1mへ変更。最大384×384セル、256頂点・64リング。上限を超える圃場はマップ不可だが通常SHP検索は保持する。
+マップはRAMのみ。電源断・再起動で消失し、SD保存/復元・クラウド面積送信は未実装。作業機昇降入力は上記のGPIO設定を参照。
+旋回や後退を自動判定しないため実作業時だけSTARTにする。車体/作業機位置や傾斜の補正なし。面積は概算で、実機で低速・安全に確認すること。
+PCテストとモックUIを実行。Tab5 SDKの実ビルドと実機描画・SD・GNSS同時動作は未確認。
 
 ## Git management
 
@@ -535,7 +596,7 @@ and reset the direction tracker (initial A->B, then automatic). The original A/B
 the exterior from SHP polygon area on both sides of the AB line in the
 same local metre-based frame as the guidance engine. Each ring must have
 at least 80% of its area on the same interior side; if the side cannot be
-determined, v0.7.9 loads the original valid AB line with SHIFT 0 cm and displays a warning (older versions kept the previous line). This is a
+determined, v0.8.1-dev loads the original valid AB line with SHIFT 0 cm and displays a warning (older versions kept the previous line). This is a
 15 cm translation relative to the stored straight AB line, not a 15 cm
 buffer around every point of the irregular polygon. Repeated SHP presses
 reset the shift to 15 cm rather than accumulating. Manual A/B registration
@@ -609,3 +670,4 @@ when reversing/backing up or turning, use discretion. Not auto steering.
 Host tests cover course accuracy decode, turn, stopped/poor heading, duplicate
 epochs, manual flip/resume, GPS-week rollover, normal/fullscreen mock UI,
 RTK FLOAT, and preservation of shifted geometry. Hardware build/test not done.
+

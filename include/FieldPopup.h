@@ -7,12 +7,12 @@ static bool isFixed=false,abLoaded=false;
 static fields::Result result{};
 static worklog::Status logStatus=worklog::Status::None;
 static void start(bool valid,bool fixed,double lat,double lon,workprofile::Selection selected){
- show=true;dirty=true;isFixed=fixed;abLoaded=false;++token;result=fields::Result{};logStatus=worklog::Status::None;
+ show=true;dirty=true;isFixed=fixed;abLoaded=false;++token;result.reset();logStatus=worklog::Status::None;
  if(!valid){result.status=fields::Status::NoPosition;return;}
  result.status=sdfields::request(lat,lon,token,worklog::nowMs(),selected)?fields::Status::Searching:fields::Status::Busy;
 }
 static bool update(){
- sdfields::Response r;bool changed=false;
+ static sdfields::Response r;bool changed=false;
  while(sdfields::poll(r))if(r.token==token&&show){result=r.result;if(logStatus==worklog::Status::None||r.logStatus!=worklog::Status::Pending)logStatus=r.logStatus;dirty=true;changed=true;}
  worklog::Reply reply;while(worklog::poll(reply))if(reply.token==token&&show){logStatus=reply.status;dirty=true;}
  return changed;
