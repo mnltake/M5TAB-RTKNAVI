@@ -11,6 +11,9 @@
 #ifndef RTK_ENABLE_ROLLER
 #define RTK_ENABLE_ROLLER 1
 #endif
+#ifndef RTK_ROLLER_DIAGNOSTIC_ONLY
+#define RTK_ROLLER_DIAGNOSTIC_ONLY 1 // Keep torque disabled until runaway is diagnosed.
+#endif
 
 // Only this worker uses the external I2C peripheral after begin().
 // Port A GPIO53/54 are left to CatSerial; G49 / G50 are untouched.
@@ -18,10 +21,10 @@
 namespace rollernav {
 constexpr uint8_t ADDR=0x64;
 constexpr int SDA_PIN=0,SCL_PIN=1;
-constexpr uint32_t BUS_HZ=100000,PERIOD_MS=200;
+constexpr uint32_t BUS_HZ=100000,PERIOD_MS=200,GUARD_MS=50;
 constexpr int32_t MAX_CURRENT_RAW=10000; // 100 mA x100
 constexpr int POLARITY=1; // Set -1 if needle mounting reverses rotation.
-enum class State:uint8_t{Disabled,Starting,Absent,Idle,Tracking,Fault,StopUnknown};
+enum class State:uint8_t{Disabled,Starting,Absent,Idle,Tracking,Diagnostic,Fault,StopUnknown};
 static std::atomic<State> state{State::Disabled};
 inline State status(){return state.load();}
 inline const char* shortLabel(){
@@ -29,6 +32,7 @@ inline const char* shortLabel(){
     case State::Tracking:return "R:RUN";
     case State::Idle:return "R:OFF";
     case State::Starting:return "R:INI";
+    case State::Diagnostic:return "R:CHK";
     case State::Fault:return "R:ERR";
     case State::StopUnknown:return "R:ERR";
     default:return "R:--";
@@ -99,6 +103,26 @@ static void latchFault(const char* reason){
   Serial.println("[ROLLER] Motor OFF confirmed; reboot to retry");
   vTaskDelete(nullptr);
 }
+// Diagnosis intentionally never writes output=1. The operator can turn the
+// unloaded, unpowered-torque shaft slowly by hand to verify encoder feedback.
+static void diagnostic(int32_t center){
+  state.store(State::Diagnostic);
+  Serial.printf("[ROLLER] DIAG: auto drive LOCKED OFF, centerRaw=%ld\n",long(center));
+  for(;;){
+    uint8_t mode=0,out=1,err=0,motorStatus=0;
+    int32_t actual=0,target=0,speed=0,vin=0,current=0;
+    if(!rd8(0x00,out)||out!=0){latchFault("diagnostic output not OFF");return;}
+    if(!rd8(0x01,mode)||!rd8(0x0D,err)||!rd8(0x0C,motorStatus)||
+       !rd32(0x90,actual)||!rd32(0x80,target)||!rd32(0x60,speed)||
+       !rd32(0x34,vin)||!rd32(0xC0,current)){
+      latchFault("diagnostic read error");return;
+    }
+    Serial.printf("[ROLLER DIAG] mode=%u out=%u status=%u E=%u raw=%ld targetRaw=%ld angle=%+.2f deg speed=%.2f rpm VIN=%.2f V I=%.2f mA\n",
+      unsigned(mode),unsigned(out),unsigned(motorStatus),unsigned(err),long(actual),long(target),
+      (double(actual)-double(center))/10000.0,speed/100.0,vin/100.0,current/100.0);
+    vTaskDelay(pdMS_TO_TICKS(500));
+  }
+}
 static void task(void*){
   // Allow the 5V-powered Roller firmware to finish booting.
   vTaskDelay(pdMS_TO_TICKS(1200));
@@ -112,7 +136,16 @@ static void task(void*){
     vTaskDelete(nullptr);return;
   }
   int32_t center=0,limit=0;uint8_t mode=0,out=1,err=0;
-  if(!confirmedOff()||!wr8(0x01,2)||!wr32(0x20,MAX_CURRENT_RAW)||
+  if(!confirmedOff()){
+    latchFault("initial output OFF");return;
+  }
+#if RTK_ROLLER_DIAGNOSTIC_ONLY
+  // Preserve all existing motor configuration and inspect it with drive disabled.
+  if(!rd32(0x90,center)){latchFault("diagnostic center read");return;}
+  diagnostic(center);
+  return;
+#endif
+  if(!wr8(0x01,2)||!wr32(0x20,MAX_CURRENT_RAW)||
      !wr8(0x0F,1)||!wr8(0x0A,1)){
     latchFault("initialization");return;
   }
@@ -129,9 +162,10 @@ static void task(void*){
   bool enabled=false;
   int32_t lastTarget=center;
   TickType_t wake=xTaskGetTickCount();
+  uint32_t lastCommandAt=0;
   for(;;){
-    // Fixed 5 Hz cadence; skip missed slots instead of emitting bursts.
-    const TickType_t period=pdMS_TO_TICKS(PERIOD_MS);
+    // Actual-angle safety monitor at nominal 20Hz; command updates remain 5Hz.
+    const TickType_t period=pdMS_TO_TICKS(GUARD_MS);
     if(TickType_t(xTaskGetTickCount()-wake)>=period)wake=xTaskGetTickCount();
     vTaskDelayUntil(&wake,period);
     Command next;
@@ -151,6 +185,12 @@ static void task(void*){
        !rd8(0x00,out)||out!=(enabled?1:0)){
       latchFault("motor status / reset / I2C");return;
     }
+    int32_t actual=0,speed=0;
+    if(!rd32(0x90,actual)||!rd32(0x60,speed)||
+       !roller_math::actualInRange(center,actual)||!roller_math::speedSafe(speed)){
+      Serial.printf("[ROLLER] guard center=%ld actual=%ld speedRaw=%ld\n",long(center),long(actual),long(speed));
+      latchFault("actual angle / speed guard");return;
+    }
     if(!roller_math::fresh(millis(),c.stamp)){
       if(enabled){
         if(!confirmedOff()){latchFault("guidance expired during I2C");return;}
@@ -159,9 +199,13 @@ static void task(void*){
       continue;
     }
     // Set the target before enabling torque; never enable before fresh AB result.
-    if(!enabled||raw!=lastTarget){
-      if(!wr32(0x80,raw)){latchFault("position command");return;}
-      lastTarget=raw;
+    if(!enabled||(raw!=lastTarget&&millis()-lastCommandAt>=PERIOD_MS)){
+      int32_t echo=0;
+      if(!wr32(0x80,raw)||!rd32(0x80,echo)||!roller_math::targetEchoOK(raw,echo)){
+        Serial.printf("[ROLLER] target=%ld readback=%ld\n",long(raw),long(echo));
+        latchFault("position target readback");return;
+      }
+      lastTarget=raw;lastCommandAt=millis();
     }
     if(!enabled){
       // Recheck the age after the I2C reads before applying torque.
