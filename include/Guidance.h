@@ -520,10 +520,10 @@ static void draw(){
   if(fieldpopup::show)fieldpopup::draw();else renderMeter(r,msg,v.usable&&!v.fix);
   const uint16_t gnssColor=v.fix?DASH_GREEN:v.usable?DASH_AMBER:DASH_RED;
   if(fullMeter){
-    // 8 characters x 24px (Font0 size 4), centered at x=640.
+    // 5 characters x 24px (Font0 size 4), centered at x=640.
     // Use the dial face background, or base background when an SHP popup
     // has prevented the dial from being redrawn after opening/theme change.
-    clockBadge(544,634,192,meterPainted?palette.face:DASH_BG,DASH_TEXT,4);
+    clockBadge(580,634,120,meterPainted?palette.face:DASH_BG,DASH_TEXT,4,false);
     bleBadge(28,680,234,DASH_PANEL);
     snprintf(b,sizeof(b),"%.2f m%s",lineAB.widthCm/100.0,lineAB.doubleWidth?" x2":"");
     cell(0,28,96,234,43,b,4,DASH_CYAN);
