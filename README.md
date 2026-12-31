@@ -1,6 +1,10 @@
-# Tab5 X20P RTK Dashboard v0.7.5
+# Tab5 X20P RTK Dashboard v0.7.6 (diagnostic)
 
-## v0.7.5 Roller485-Lite physical needle (Ext.Port1)
+## v0.7.6: runaway diagnosis (auto-drive disabled)
+
+A continuous rotation was reported with v0.7.5. Disconnect motor power and remove the pointer before any further test. In this version RTK_ROLLER_DIAGNOSTIC_ONLY defaults to 1: output is kept OFF, no guidance target or enable command is sent. R:CHK and serial diagnostic values (raw actual/target, angle, speed, mode, output, VIN, current, status/error) allow passive feedback verification. Do not disable diagnostic mode until the cause has been identified and the guarded driver has been tested. A future normal drive mode additionally checks actual position, motor speed and target readback, but these checks do not guarantee a physical stop if the bus/driver fails. Firmware and hardware integration remain unverified.
+
+## v0.7.5 Roller485-Lite physical needle (Ext.Port1; normal mode specification)
 
 - Hardware-tested standalone v3: G0 SDA, G1 SCL, EXT5V, GND, 0x64 at 100 kHz.
 - Port A G53/54 remains Cat.M UART. G49 and G50 are untouched. No changes to configuration files, work-history, GNSS USB, or BLE.
