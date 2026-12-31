@@ -105,14 +105,23 @@ static void latchFault(const char* reason){
   Serial.println("[ROLLER] Motor OFF confirmed; reboot to retry");
   vTaskDelete(nullptr);
 }
-// One explicitly requested, unloaded +5 degree jog per boot.
+// One explicitly requested, unloaded +15 degree jog per boot.
 // Automatic AB driving stays locked OFF; no motion until serial 'J'.
 static void jogTest(){
-  constexpr int32_t JOG_CURRENT_RAW=5000; // 50mA
+  constexpr int32_t JOG_CURRENT_RAW=10000; // 100mA
   constexpr uint32_t JOG_MS=700;
-  int32_t start=0,actual=0,speed=0,target=0,echo=0,limit=0;
+  int32_t start=0,actual=0,speed=0,target=0,echo=0,limit=0,vin=0;
   uint8_t mode=0,out=1,err=0;
-  if(!confirmedOff()||!wr8(0x01,2)||!wr32(0x20,JOG_CURRENT_RAW)||
+  if(!confirmedOff()){latchFault("jog initial OFF");return;}
+  for(int i=0;i<5;++i){
+    if(!rd32(0x34,vin)){latchFault("jog VIN read");return;}
+    if(!roller_math::jogVoltageOK(vin)){
+      Serial.printf("[ROLLER JOG] BLOCKED: VIN=%.2f V < 4.40 V; correct supply before retry\n",vin/100.0);
+      return;
+    }
+    vTaskDelay(pdMS_TO_TICKS(100));
+  }
+  if(!wr8(0x01,2)||!wr32(0x20,JOG_CURRENT_RAW)||
      !wr8(0x0F,1)||!wr8(0x0A,1)){
     latchFault("jog setup");return;
   }
@@ -123,15 +132,22 @@ static void jogTest(){
      !rd32(0x60,speed)||speed<-100||speed>100){
     latchFault("jog setup readback / shaft not stationary");return;
   }
-  target=start+5*roller_math::RAW_PER_DEG;
+  target=start+roller_math::JOG_DEG*roller_math::RAW_PER_DEG;
   if(!wr32(0x80,target)||!rd32(0x80,echo)||!roller_math::targetEchoOK(target,echo)){
     latchFault("jog target readback");return;
   }
-  Serial.printf("[ROLLER JOG] startRaw=%ld targetRaw=%ld limit=50mA\n",long(start),long(target));
+  Serial.printf("[ROLLER JOG] startRaw=%ld targetRaw=%ld limit=100mA\n",long(start),long(target));
+  if(!rd32(0x34,vin)){latchFault("jog VIN read");return;}
+  if(!roller_math::jogVoltageOK(vin)){
+    Serial.printf("[ROLLER JOG] BLOCKED: VIN=%.2f V < 4.40 V\n",vin/100.0);
+    return;
+  }
   const uint32_t started=millis();
   if(!wr8(0x00,1)||!rd8(0x00,out)||out!=1){latchFault("jog enable");return;}
   actual=start;
   while(millis()-started<JOG_MS){
+    if(!rd32(0x34,vin)){latchFault("jog VIN read");return;}
+    if(!roller_math::jogVoltageOK(vin)){latchFault("jog low VIN");return;}
     if(!rd32(0x90,actual)||!rd32(0x60,speed)||!roller_math::jogSafe(start,actual,speed)||
        !rd8(0x0D,err)||err||!rd8(0x01,mode)||mode!=2||!rd8(0x00,out)||out!=1){
       latchFault("jog range / speed / status");return;
@@ -145,11 +161,15 @@ static void jogTest(){
   Serial.printf("[ROLLER JOG] OFF startRaw=%ld finalRaw=%ld deltaRaw=%ld deltaDeg=%+.2f\n",
     long(start),long(actual),long(int64_t(actual)-start),
     (double(actual)-double(start))/roller_math::RAW_PER_DEG);
+  vTaskDelay(pdMS_TO_TICKS(250));
+  if(!rd32(0x90,actual)||!rd8(0x00,out)||out!=0){latchFault("jog settled readback");return;}
+  Serial.printf("[ROLLER JOG] SETTLED raw=%ld deltaDeg=%+.2f\n",long(actual),
+    (double(actual)-double(start))/roller_math::RAW_PER_DEG);
 }
 // Passive diagnostics except for a single explicitly requested jog. 
 static void diagnostic(int32_t center){
   state.store(State::Diagnostic);
-  Serial.printf("[ROLLER] DIAG: AB drive LOCKED OFF, centerRaw=%ld; J = one unloaded +5 degree test\n",long(center));
+  Serial.printf("[ROLLER] DIAG: AB drive LOCKED OFF, centerRaw=%ld; J = one unloaded +15 degree test (VIN >= 4.40 V)\n",long(center));
   bool jogUsed=false;
   for(;;){
     uint8_t mode=0,out=1,err=0,motorStatus=0;
