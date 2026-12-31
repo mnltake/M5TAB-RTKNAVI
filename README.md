@@ -1,4 +1,8 @@
-# Tab5 X20P RTK Dashboard v0.8.1-dev (work coverage)
+# Tab5 X20P RTK Dashboard v0.8.2-dev (work coverage)
+
+## v0.8.2-dev: 全画面ガイダンスの時計
+
+全画面メーターの時計は日本時間の時分 (HH:MM)、未同期時は --:--。従来と同じFont0サイズ4・中央下部、5文字分の幅120pxで中心x=640。通常画面と診断画面の秒表示、UTCのシステム時刻、MAPとSHPは変更なし。
 
 ## v0.8.1-dev: SHP AB外側判定不可時の処理
 
