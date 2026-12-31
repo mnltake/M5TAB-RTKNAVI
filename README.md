@@ -1,4 +1,8 @@
-# Tab5 X20P RTK Dashboard v0.8.0-dev
+# Tab5 X20P RTK Dashboard v0.8.1-dev (work coverage)
+
+## v0.8.1-dev: SHP AB外側判定不可時の処理
+
+main v0.7.9と同様、SHPが1圃場に一致しAB座標が有効であれば、外側判定不可でも元のABを登録しSHIFTを0cmにする（以前のSHIFTは引き継がない）。外側判定可能なら従来通り外側へ15cm補正。座標不正・複数圃場・検索エラー時は前のABを保持する。SHPポップアップに「AB登録・外側不明（補正0cm）」と表示する。作業MAP、テンキー .、GPIO49/50作業スイッチ、180°反転を維持。Roller485機能は含まない。SHP合成データと模擬UI（MAPキー、作業スイッチ含む）のPCテスト合格。実機ビルド未確認。
 
 ## v0.8.0-dev: テンキー . で作業マップ
 
@@ -584,13 +588,13 @@ and reset the direction tracker (initial A->B, then automatic). The original A/B
 the exterior from SHP polygon area on both sides of the AB line in the
 same local metre-based frame as the guidance engine. Each ring must have
 at least 80% of its area on the same interior side; if the side cannot be
-determined, keep the previous AB line and display a warning. This is a
+determined, v0.8.1-dev loads the original valid AB line with SHIFT 0 cm and displays a warning (older versions kept the previous line). This is a
 15 cm translation relative to the stored straight AB line, not a 15 cm
 buffer around every point of the irregular polygon. Repeated SHP presses
 reset the shift to 15 cm rather than accumulating. Manual A/B registration
 does not receive this shift. No automatic NVS SAVE; the existing SAVE
 stores original A/B coordinates and width, not the runtime SHIFT. Reload
-via SHP to restore the automatic 15 cm shift.
+via SHP to restore the automatic 15 cm shift when exterior is known, or zero otherwise.
 Close the popup to return to the meter. If no match, invalid/missing AB,
 multiple matches, missing/corrupt files or SD error, retain the previous
 AB line. Multiple matches show first nondeleted field and count, no AB load.
