@@ -339,10 +339,10 @@ void setup(){
   auto cfg=M5.config();M5.begin(cfg);Serial.begin(115200);
   // Keep the previous landscape selection, rotated 180 degrees (not mirrored).
   M5.Display.setRotation(3);if(M5.Display.width()<M5.Display.height())M5.Display.setRotation(2);M5.Display.fillScreen(TFT_BLACK);M5.Display.setTextSize(2);M5.Display.setTextColor(TFT_WHITE,TFT_BLACK);
-  M5.Display.setCursor(12,20);M5.Display.printf("EVK-X20P RTK LTE-M MONITOR  v0.8.2-dev  /  IDF %s",esp_get_idf_version());
+  M5.Display.setCursor(12,20);M5.Display.printf("EVK-X20P RTK LTE-M MONITOR  v0.8.3-dev  /  IDF %s",esp_get_idf_version());
   M5.Display.setBrightness(theme::day.brightness);
   M5.Power.setExtOutput(true);
-  Serial.printf("ESP-IDF %s / Arduino project v0.8.2-dev\n",esp_get_idf_version());
+  Serial.printf("ESP-IDF %s / Arduino project v0.8.3-dev\n",esp_get_idf_version());
 #if defined(CONFIG_USB_HOST_HUBS_SUPPORTED) && CONFIG_USB_HOST_HUBS_SUPPORTED
   Serial.println("SDK: USB hub support ENABLED");
 #else
@@ -414,3 +414,4 @@ void loop(){
   static uint32_t next=0;
   if(millis()-next>=200){next=millis();draw();}
 }
+
