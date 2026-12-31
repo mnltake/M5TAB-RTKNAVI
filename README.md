@@ -1,4 +1,8 @@
-# Tab5 X20P RTK Dashboard v0.7.6 (diagnostic)
+# Tab5 X20P RTK Dashboard v0.7.7 (guarded jog diagnostic)
+
+## v0.7.7: measured position scale and one-shot jog
+
+The user manually turned the unloaded shaft about 90 degrees; v0.7.6 reported +0.99 degrees, i.e. a raw change of about 9900. Use 100 raw/degree for this device rather than the previous 10000 (official documentation differs). Target sweep and readback guards are rescaled; AB automatic drive is still disabled by default. After uploading with motor disconnected, power off and reconnect with pointer removed. In R:CHK, send uppercase J once through the 115200 serial monitor for a single +5 degree jog with 50mA limit, nominal 700ms maximum drive time, and position/speed/mode/error checks. The actual timeout can be longer if I2C blocks; be prepared to disconnect motor power immediately. Output is disabled and checked after the jog; no repeated jog until reboot. Report physical motion and [ROLLER JOG] or [ROLLER] FAULT logs. If the device moves unexpectedly or fails to stop, disconnect motor power. Do not enable AB tracking until the position command and feedback scale are validated. PC math tests only; target hardware/build unverified.
 
 ## v0.7.6: runaway diagnosis (auto-drive disabled)
 
