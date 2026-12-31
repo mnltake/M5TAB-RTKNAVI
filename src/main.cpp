@@ -1,4 +1,4 @@
-// Ver.0.7.3 pioarduino: Tab5 + EVK-X20P native USB CDC + Cat.M LTE/NTRIP.
+// Ver.0.7.4 pioarduino: Tab5 + EVK-X20P native USB CDC + Cat.M LTE/NTRIP.
 // ESP-IDF 5.5.2; retain the previously verified (5.4.x) FS workaround, re-test on hardware.
 // No persistent GNSS configuration is changed. RTCM3 corrections are forwarded.
 // Unplug EVK-X20P before boot; plug in after "Connect EVK-X20P".
@@ -334,14 +334,17 @@ static void drawDiagnostic(){
 }
 #include "SdFields.h"
 #include "Dashboard.h"
+#include "RollerNeedle.h"
 #include "Guidance.h"
 void setup(){
   auto cfg=M5.config();M5.begin(cfg);Serial.begin(115200);
   M5.Display.setRotation(1);if(M5.Display.width()<M5.Display.height())M5.Display.setRotation(0);M5.Display.fillScreen(TFT_BLACK);M5.Display.setTextSize(2);M5.Display.setTextColor(TFT_WHITE,TFT_BLACK);
-  M5.Display.setCursor(12,20);M5.Display.printf("EVK-X20P RTK LTE-M MONITOR  v0.7.3  /  IDF %s",esp_get_idf_version());
+  M5.Display.setCursor(12,20);M5.Display.printf("EVK-X20P RTK LTE-M MONITOR  v0.7.4  /  IDF %s",esp_get_idf_version());
   M5.Display.setBrightness(theme::day.brightness);
   M5.Power.setExtOutput(true);
-  Serial.printf("ESP-IDF %s / Arduino project v0.7.3\n",esp_get_idf_version());
+  // Reserve the external I2C controller for Ext.Port1 before the Cat.M UART starts.
+  if(!rollernav::begin())Serial.println("[ROLLER] Worker unavailable; continuing navigation");
+  Serial.printf("ESP-IDF %s / Arduino project v0.7.4\n",esp_get_idf_version());
 #if defined(CONFIG_USB_HOST_HUBS_SUPPORTED) && CONFIG_USB_HOST_HUBS_SUPPORTED
   Serial.println("SDK: USB hub support ENABLED");
 #else
