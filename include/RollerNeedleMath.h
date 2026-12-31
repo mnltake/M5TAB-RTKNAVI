@@ -32,9 +32,13 @@ inline bool targetEchoOK(int32_t requested,int32_t echo){
   int64_t delta=int64_t(requested)-echo;
   return delta>=-10&&delta<=10; // Allow firmware rounding by 0.1 deg
 }
+// Conservative bench-test threshold, not a manufacturer-specified UVLO.
+constexpr int32_t JOG_MIN_VIN_RAW=440;
+inline bool jogVoltageOK(int32_t vinRaw){return vinRaw>=JOG_MIN_VIN_RAW;}
+constexpr int32_t JOG_DEG=15;
 inline bool jogSafe(int32_t start,int32_t actual,int32_t speedRaw){
   const int64_t delta=int64_t(actual)-start;
-  return delta>=-2*RAW_PER_DEG&&delta<=8*RAW_PER_DEG&&speedRaw>=-2000&&speedRaw<=2000;
+  return delta>=-3*RAW_PER_DEG&&delta<=20*RAW_PER_DEG&&speedRaw>=-3000&&speedRaw<=3000;
 }
 inline bool centerSafe(int32_t center){
   return int64_t(center)-SWEEP_RAW>=-LIMIT_RAW&&int64_t(center)+SWEEP_RAW<=LIMIT_RAW;
