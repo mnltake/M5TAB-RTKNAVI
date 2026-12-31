@@ -34,7 +34,7 @@ struct Live {
   bool fix=false,usable=false;
   hpepoch::Status status=hpepoch::Status::Stale;
   Geo pos{};
-  double speed=NAN,hAcc=NAN,course=NAN,headAcc=NAN;
+  double speed=NAN,hAcc=NAN,msl=NAN,vAcc=NAN,course=NAN,headAcc=NAN;
   uint32_t tow=0;
 };
 static Live live(uint32_t now){
@@ -43,7 +43,7 @@ static Live live(uint32_t now){
   v.status=hpEpoch.status(now);
   if(v.status!=hpepoch::Status::Ready&&v.status!=hpepoch::Status::ReadyFloat)return v;
   const auto &pair=hpEpoch.pair;
-  v.pos={pair.hp.lat,pair.hp.lon};v.speed=pair.pvt.speed;v.hAcc=pair.hp.hAcc;v.course=pair.pvt.course;v.headAcc=pair.pvt.headAcc;
+  v.pos={pair.hp.lat,pair.hp.lon};v.speed=pair.pvt.speed;v.hAcc=pair.hp.hAcc;v.msl=pair.hp.h;v.vAcc=pair.hp.vAcc;v.course=pair.pvt.course;v.headAcc=pair.pvt.headAcc;
   v.tow=pair.hp.tow;v.usable=abnav::coordOk(v.pos);v.fix=v.usable&&pair.pvt.fix;
   if(!v.usable)v.status=hpepoch::Status::HpInvalid;
   return v;
@@ -166,7 +166,7 @@ static void keyAction(int key){
   if(key==2){confirmKeyA=confirmNew=confirmLoad=false;openRain();return;}
   if(key==3){
     if(fieldpopup::show){fieldpopup::close();meterDirty=true;}
-    else {coverpopup::disarm();coverpopup::grid.needsField=true;auto v=live(millis());confirmKeyA=confirmNew=confirmLoad=false;fieldpopup::start(v.usable,v.fix,v.pos.lat,v.pos.lon,selected);}
+    else {coverpopup::disarm();coverpopup::grid.needsField=true;heightpopup::leave();heightpopup::survey.needsField=true;auto v=live(millis());confirmKeyA=confirmNew=confirmLoad=false;fieldpopup::start(v.usable,v.fix,v.pos.lat,v.pos.lon,selected);}
     return;
   }
   if(key!=7)confirmKeyA=false;
@@ -497,6 +497,7 @@ static void draw(){
   if(fieldpopup::update()){
     const auto& f=fieldpopup::result;
     coverpopup::grid.load(f);
+    heightpopup::select(f);
     if(f.status==fields::Status::Found&&f.matches==1&&f.abValid){
       abnav::Line candidate=lineAB;
       if(candidate.setA({f.alat,f.alon})&&candidate.setB({f.blat,f.blon})){
@@ -654,6 +655,9 @@ static void draw(){
   auto sample=gnav::live(now);
   gnav::updateDirection(sample);
   coverpopup::grid.sample(sample.fix,sample.pos,sample.tow,now,sample.speed,gnav::lineAB.baseWidthCm,gnav::selected);
+  heightpopup::vacc=sample.vAcc;
+  heightpopup::survey.sample(sample.fix,sample.pos,sample.msl,sample.vAcc,sample.tow,heightpopup::maxVAccCm);
+  if(heightpopup::poll())coverpopup::dirty=true;
   coverpopup::serviceEnd(now);
   if(coverpopup::show)coverpopup::draw(sample.fix,sample.pos,gnav::lineAB,gnav::selected,now);
   else if(guidanceMode)gnav::draw();else drawDashboard();

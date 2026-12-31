@@ -7,6 +7,7 @@
 #include "SatelliteView.h"
 #include "FieldQuery.h"
 #include "WorkHistoryData.h"
+#include "HeightMap.h"
 namespace worklog {struct Reply{uint32_t token;Status status;}; int64_t nowMs(){return 1700000000000LL;} bool poll(Reply&){return false;}
  static unsigned endCalls=0;static Summary lastSummary{};static bool endReady=false;static uint32_t endToken=0;
  Status submitEnd(uint32_t token,const char*,int64_t,workprofile::Selection,const Summary& s){++endCalls;lastSummary=s;endToken=token;endReady=true;return Status::Pending;}
@@ -14,6 +15,9 @@ namespace worklog {struct Reply{uint32_t token;Status status;}; int64_t nowMs(){
 }
 namespace fonts {static int lgfxJapanGothic_24,Font0;}
 namespace sdfields {
+ static uint32_t htoken=0;static bool hready=false;
+ bool requestHeight(uint32_t token,int64_t,const heightmap::Survey* h){assert(h->saving);htoken=token;hready=true;return true;}
+ bool pollHeight(heightmap::SaveReply& r){if(!hready)return false;hready=false;r.token=htoken;r.status=heightmap::SaveStatus::Saved;return true;}
  struct Response {uint32_t token;fields::Result result;worklog::Status logStatus=worklog::Status::Pending;};
  static Response pending{};static bool available=false;static bool abValid=true;static unsigned matches=1;static int8_t outsideSign=-1;static double alat=35.00001;
  static workprofile::Selection selection{};
@@ -329,6 +333,18 @@ int main(){
  draw();assert(worklog::endCalls==2);
  coverpopup::serviceSwitch(true,now+110,gnav::selected);assert(!coverpopup::grid.recording);
  tap(1000,650);
+ // Dedicated survey is independent of coverage and saves on STOP.
+ heightpopup::select(f);assert(heightpopup::survey.ready);
+ tap(1160,630);tap(750,25);assert(coverpopup::heightMode);
+ tap(1000,450);assert(heightpopup::survey.recording);
+ now+=200;fix(35.00002,136.90002);draw();assert(heightpopup::survey.measured==1);
+ auto hc=coverpopup::grid.worked;
+ now+=200;fix(35.00005,136.90002,true);draw();assert(heightpopup::survey.measured==1);
+ now+=200;fix(35.00005,136.90002);hpEpoch.pair.hp.h=.08;draw();assert(heightpopup::survey.measured==2);
+ assert(coverpopup::grid.worked==hc);
+ tap(1000,450);assert(heightpopup::survey.saving&&!heightpopup::survey.recording);
+ draw();assert(!heightpopup::survey.unsaved&&!heightpopup::survey.saving);
+ tap(750,25);assert(!coverpopup::heightMode);tap(1000,650);
  // New SHP request always disarms, even if the switch is closed.
  coverpopup::toggleRecord(gnav::selected);assert(coverpopup::armed);
  key(3);assert(!coverpopup::armed&&!coverpopup::grid.recording);

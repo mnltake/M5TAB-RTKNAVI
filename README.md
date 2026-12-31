@@ -1,4 +1,12 @@
-# Tab5 X20P RTK Dashboard v0.8.5-dev (HEX lightbar)
+# Tab5 X20P RTK Dashboard v0.8.6-dev (Height map)
+
+## v0.8.6-dev: HEIGHT MAP (圃場高低差)
+- SHPで圃場選択 → `.` / WORK MAP → 上部 HEIGHT MAP → START SURVEY。作業記録を停止/DISARMしてから開始。
+- NAV-HPPOSLLHのMSL標高を同期済みRTK FIXの測位（5Hz）から採用。垂直精度推定値 vAcc は既定5cm以下（SD config.ini: `HEIGHT_MAX_VACC_CM=5`、1～30cm）。
+- 最初の有効測点を基準0cmとし、1mメッシュに標高を平均集計。圃場ポリゴン内のみ。低い地点は青、高い地点は赤、未計測は灰。色範囲±5/10/20/50cmをタップで切替。最高、最低、差、計測セル数を表示。
+- STOP + SAVE、または測量画面を閉じるとSDの `/HEIGHT/height_<field_id>_<time>_<seq>.csv` へ保存。SAVE CSVで失敗時に再試行、CLEAR HEIGHTは2回タップで消去。SHPと同じSD専用タスクで一時ファイルへ書いてからリネーム。測量中の新規SHP選択時は未保存データを破棄しない。
+- CSVは測定済みセルの中心WGS84緯度経度、相対標高cm、平均MSL標高、サンプル数、基準標高等。QGISでEPSG:4326の点として読み込み可能。
+- 最大384×384の1mメッシュ。アンテナ高・傾斜補正、補間、保存済みマップの読み戻しは未実装。地表高ではなくアンテナの相対高さであり、測量時の装着高さを一定にすること。RAM表示は再起動で消えるがCSVはSDに残る。
 
 ## v0.8.5-dev: Unit HEX / hexcolorarw3
 

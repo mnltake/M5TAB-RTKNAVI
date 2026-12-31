@@ -15,6 +15,23 @@ int main(int argc,char**argv){
  assert(response.map.count==0&&response.matches==0);
  mount4=ESP_FAIL;
  assert(sdfields::readCard(35,136).status==Status::BadFilesystem&&calls4==2&&calls1==1&&!mounted);
+ // Export is unique on repeated timestamps and does not replace prior files.
+ {
+  char path[]="/tmp/tab5-height-XXXXXX";assert(mkdtemp(path));
+  fields::Result f;f.status=Status::Found;f.matches=1;f.record=8;
+  f.map.origin={35,136.9};f.map.parts=1;f.map.count=5;f.map.starts[1]=5;
+  fields::MapVertex v[]={{0,0},{2,0},{2,2},{0,2},{0,0}};memcpy(f.map.vertices,v,sizeof(v));
+  heightmap::Survey h;assert(h.select(f)&&h.start());
+  assert(h.sample(true,heightmap::centerGeo(f.map.origin,.5,.5),10,.02,1,5));h.stop();
+  char a[96]{},b[96]{};
+  assert(sdfields::writeHeightFile(h,123,a,sizeof(a),path));
+  assert(sdfields::writeHeightFile(h,123,b,sizeof(b),path)&&strcmp(a,b));
+  auto dir=std::filesystem::path(path)/"HEIGHT";
+  assert(std::filesystem::exists(dir/a)&&std::filesystem::exists(dir/b));
+  std::ifstream in(dir/a);std::string line;getline(in,line);assert(line.find("relative_cm")!=std::string::npos);
+  assert(!sdfields::writeHeightFile(h,123,a,sizeof(a),"/nonexistent-height-root"));
+  std::filesystem::remove_all(path);
+ }
  if(argc==4){
   const char* root=argv[1];double lat=atof(argv[2]),lon=atof(argv[3]);
   mount4=ESP_ERR_TIMEOUT;mount1=ESP_OK;

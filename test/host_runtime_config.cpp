@@ -46,6 +46,9 @@ int main(){
  assert(parse("LED_BAR_TYPE=STRIP\n",s).status==Status::Ready&&!s.LED_BAR_HEX);
  assert(parse("LED_BAR_TYPE=OTHER\n",s).status==Status::Invalid);
  assert(parse("LED_BAR_ENABLE=true\n",s).status==Status::Ready&&!s.LED_BAR_HEX);
+ assert(parse("HEIGHT_MAX_VACC_CM=8\n",s).status==Status::Ready&&s.HEIGHT_MAX_VACC_CM==8);
+ assert(parse("HEIGHT_MAX_VACC_CM=0\n",s).status==Status::Invalid);
+ assert(parse("HEIGHT_MAX_VACC_CM=31\n",s).status==Status::Invalid);
  report={Status::Missing,0,""};assert(!ntripReady());
  puts("Runtime config: template, BOM/CRLF, UTF-8, '=', defaults, bounds, invalid/duplicate, transaction and gating PASS");
 }

@@ -2,10 +2,11 @@
 #include "WorkCoverage.h"
 #include "WorkSwitch.h"
 #include "WorkHistoryData.h"
+#include "HeightPopup.h"
 // Main/UI task only. Separate full-screen view; existing Tab cycle unchanged.
 namespace coverpopup {
 static coverage::Grid grid;
-static bool show=false,dirty=true,confirmClear=false;
+static bool show=false,dirty=true,confirmClear=false,heightMode=false;
 static uint32_t lastDraw=0,clearAt=0;
 static M5Canvas canvas(&M5.Display);
 static bool sprite=false;
@@ -93,13 +94,22 @@ static void toggleRecord(workprofile::Selection s){
  }
 }
 static void open(){show=true;dirty=true;confirmClear=false;lastDraw=0;canvas.setColorDepth(16);canvas.setPsram(true);sprite=canvas.createSprite(840,600)!=nullptr;}
-static void close(){show=false;confirmClear=false;if(sprite)canvas.deleteSprite();sprite=false;}
+static void close(){if(heightMode)heightpopup::leave();show=false;confirmClear=false;if(sprite)canvas.deleteSprite();sprite=false;}
 static void button(int x,int y,int w,const char* s,bool active=true){
  auto& d=M5.Display;
  d.fillRoundRect(x,y,w,56,8,active?dash::DASH_EDGE:dash::DASH_PANEL);
  dash::label(d,x+15,y+18,s,3,active?dash::DASH_TEXT:dash::DASH_MUTED);
 }
 static void touch(int x,int y,workprofile::Selection s,uint32_t now){
+ if(x>=650&&x<880&&y>=8&&y<62){
+  if(heightMode)heightpopup::leave();
+  heightMode=!heightMode;dirty=true;return;
+ }
+ if(heightMode){
+  if(x>=900&&x<1260&&y>=622&&y<678)close();
+  else heightpopup::touch(x,y,armed||grid.recording,now);
+  dirty=true;return;
+ }
  if(x<900||x>=1260)return;
  if(y>=420&&y<476){toggleRecord(s);confirmClear=false;dirty=true;}
  else if(y>=490&&y<546){
@@ -183,7 +193,18 @@ static void draw(bool fixed,abnav::Geo pos,const abnav::Line& ab,workprofile::Se
  if(confirmClear&&now-clearAt>4000){confirmClear=false;dirty=true;}
  if(!dirty&&now-lastDraw<1000)return;
  auto& d=M5.Display;
- if(dirty){d.fillScreen(DASH_BG);label(d,20,18,"WORK COVERAGE",3,DASH_TEXT);label(d,680,24,"RAM ONLY",2,DASH_MUTED);}
+ if(dirty){
+  d.fillScreen(DASH_BG);
+  label(d,20,18,heightMode?"HEIGHT MAP":"WORK COVERAGE",3,DASH_TEXT);
+  if(!heightMode)label(d,420,24,"RAM ONLY",2,DASH_MUTED);
+  d.fillRoundRect(650,8,230,54,8,DASH_EDGE);
+  label(d,660,26,heightMode?"WORK MAP":"HEIGHT MAP",3,DASH_TEXT);
+ }
+ if(heightMode){
+  heightpopup::draw(canvas,sprite,fixed,pos,armed||grid.recording,now);
+  dash::cache[32].valid=false;clockBadge(1000,18,240,DASH_BG,DASH_TEXT);
+  dirty=false;lastDraw=now;return;
+ }
  if(sprite){plot(canvas,0,0,fixed,pos,ab);canvas.pushSprite(20,70);}
  else plot(d,20,70,fixed,pos,ab);
  d.fillRect(880,70,380,344,DASH_BG);
