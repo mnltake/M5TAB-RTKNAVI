@@ -29,8 +29,10 @@ int main(){
   assert(!actualInRange(-2100000000,2100000000));
   assert(speedSafe(6000)&&speedSafe(-6000)&&!speedSafe(6001)&&!speedSafe(-6001));
   assert(targetEchoOK(3000,2990)&&!targetEchoOK(3000,2989));
-  assert(jogSafe(1000,1500,0)&&jogSafe(1000,1800,2000));
-  assert(!jogSafe(1000,1801,0)&&!jogSafe(1000,799,0)&&!jogSafe(1000,1500,2001));
+  assert(jogSafe(1000,2500,0)&&jogSafe(1000,3000,3000));
+  assert(!jogSafe(1000,3001,0)&&!jogSafe(1000,699,0)&&!jogSafe(1000,2500,3001));
+  assert(!jogVoltageOK(415)&&!jogVoltageOK(439)&&jogVoltageOK(440)&&jogVoltageOK(460));
+  assert(JOG_DEG*RAW_PER_DEG==1500);
   assert(fresh(1000,501)&&!fresh(1000,300));
   assert(fresh(100,UINT32_MAX-100));
   abnav::Line l;
