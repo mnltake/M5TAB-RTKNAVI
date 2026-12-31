@@ -1,0 +1,25 @@
+#pragma once
+#include <cmath>
+#include <cstdint>
+
+// Pure math shared with PC tests. Positive travel-relative error -> positive
+// motor angle. Roller I2C position register = degrees * 10000.
+namespace roller_math {
+constexpr double FULL_SCALE_M=0.30;
+constexpr int32_t SWEEP_RAW=900000; // 90 degrees
+constexpr int64_t LIMIT_RAW=2100000000LL;
+constexpr uint32_t COMMAND_MAX_AGE_MS=700;
+inline bool fresh(uint32_t now,uint32_t stamp){
+  return uint32_t(now-stamp)<COMMAND_MAX_AGE_MS;
+}
+inline bool target(int32_t center,double errorM,int direction,int32_t& raw){
+  if(!std::isfinite(errorM)||(direction!=1&&direction!=-1))return false;
+  double e=errorM>FULL_SCALE_M?FULL_SCALE_M:errorM< -FULL_SCALE_M?-FULL_SCALE_M:errorM;
+  int64_t v=int64_t(center)+direction*int64_t(std::lround(e/FULL_SCALE_M*SWEEP_RAW));
+  if(v< -LIMIT_RAW||v>LIMIT_RAW)return false;
+  raw=int32_t(v);return true;
+}
+inline bool centerSafe(int32_t center){
+  return int64_t(center)-SWEEP_RAW>=-LIMIT_RAW&&int64_t(center)+SWEEP_RAW<=LIMIT_RAW;
+}
+}
