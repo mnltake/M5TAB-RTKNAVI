@@ -131,4 +131,55 @@ struct Grid {
   prev=v;lastTow=tow;lastMs=ms;lastWidth=width;prevValid=true;
  }
 };
+// Field-scale projection of the guidance passes into the map's EN plane.
+// The sign and pitch match Line::solve: right of A->B is positive.
+struct PassFrame {
+ abnav::Vec a{};
+ double ue=0,un=0,width=0,shift=0;
+ int first=0,last=-1;
+ bool init(const fields::MapGeometry& g,const abnav::Line& ab){
+  if(!g.count||!ab.hasA||!ab.hasB||!abnav::widthOk(ab.widthCm)||
+     !abnav::coordOk(ab.a)||!abnav::coordOk(ab.b)||!std::isfinite(ab.offsetM))return false;
+  a=abnav::local(g.origin,ab.a);auto b=abnav::local(g.origin,ab.b);
+  double len=hypot(b.e-a.e,b.n-a.n);
+  if(!std::isfinite(len)||len<abnav::MIN_AB*.99)return false;
+  ue=(b.e-a.e)/len;un=(b.n-a.n)/len;
+  width=ab.widthCm*.01;shift=ab.offsetM;
+  double lo=across(g.vertices[0]),hi=lo;
+  for(unsigned i=1;i<g.count;i++){
+   double v=across(g.vertices[i]);lo=(std::min)(lo,v);hi=(std::max)(hi,v);
+  }
+  double low=ceil((lo-shift)/width),high=floor((hi-shift)/width);
+  if(!std::isfinite(low)||!std::isfinite(high)||low<-1000000||high>1000000||low>high)return false;
+  first=int(low);last=int(high);return true;
+ }
+ double across(fields::MapVertex p)const{return (p.e-a.e)*un-(p.n-a.n)*ue;}
+ double along(fields::MapVertex p)const{return (p.e-a.e)*ue+(p.n-a.n)*un;}
+ abnav::Vec point(double t,double v)const{return {a.e+t*ue+v*un,a.n+t*un-v*ue};}
+ int stride(double pixelsPerMeter)const{
+  // Avoid filling the map with overlapping lines at subpixel spacing.
+  return (std::max)(1,int(ceil(3.0/(width*pixelsPerMeter))));
+ }
+ template<class Emit>
+ void segments(const fields::MapGeometry& g,int lane,Emit emit)const{
+  if(lane<first||lane>last)return;
+  double v=shift+lane*width;
+  double ts[fields::MapGeometry::MaxVertices];unsigned n=0;
+  // Half-open edge crossings; pairing sorted intersections respects holes
+  // and disjoint or concave polygons, independent of ring winding.
+  for(unsigned j=0;j<g.parts;j++){
+   unsigned begin=g.starts[j],end=g.starts[j+1];
+   for(unsigned i=begin;i<end;i++){
+    auto p=g.vertices[i],q=g.vertices[i+1<end?i+1:begin];
+    double pv=across(p),qv=across(q);
+    if((pv>v)!=(qv>v))ts[n++]=along(p)+(v-pv)*(along(q)-along(p))/(qv-pv);
+   }
+  }
+  if(n%2)return;
+  std::sort(ts,ts+n);
+  for(unsigned i=0;i<n;i+=2)if(ts[i+1]-ts[i]>1e-6)emit(point(ts[i],v),point(ts[i+1],v));
+ }
+};
+
 }
+
