@@ -49,6 +49,12 @@ int main(){
  assert(parse("HEIGHT_MAX_VACC_CM=8\n",s).status==Status::Ready&&s.HEIGHT_MAX_VACC_CM==8);
  assert(parse("HEIGHT_MAX_VACC_CM=0\n",s).status==Status::Invalid);
  assert(parse("HEIGHT_MAX_VACC_CM=31\n",s).status==Status::Invalid);
+ assert(parse("WEB_AP_ENABLE=true\nWEB_AP_PASSWORD=abcdefgh1234\n",s).status==Status::Ready&&s.WEB_AP_ENABLE);
+ data=s;report={Status::Ready,0,""};assert(webReady());
+ assert(parse("WEB_AP_ENABLE=1\nWEB_AP_PASSWORD=short\n",s).status==Status::Invalid);
+ assert(parse("WEB_AP_PASSWORD=abcdefghi\nWEB_AP_PASSWORD=abcdefghi\n",s).status==Status::Invalid);
+ assert(parse("WEB_AP_ENABLE=true\nWEB_AP_PASSWORD=\n",s).status==Status::Ready);
+ data=s;assert(!webReady());
  report={Status::Missing,0,""};assert(!ntripReady());
  puts("Runtime config: template, BOM/CRLF, UTF-8, '=', defaults, bounds, invalid/duplicate, transaction and gating PASS");
 }

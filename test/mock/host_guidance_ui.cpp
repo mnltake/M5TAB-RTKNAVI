@@ -78,6 +78,10 @@ namespace blekey { Snapshot snapshot(){return {State::Ready,-1};} }
 // Reproduce the Arduino.h macro while compiling the complete UI.
 #define bit(b) (1UL << (b))
 #include "Guidance.h"
+#ifdef WEB_HOST_TEST
+static struct {template<class... A> void printf(const char*,A...){} void println(const char*){}} Serial;
+#include "WebDisplay.h"
+#endif
 static void tap(int x,int y){M5.Touch.t={x,y};gnav::touch();gnav::draw();}
 static void key(int k){int idx=(7-k)/3; // use actual layout mapping
  for(int i=0;i<9;i++)if(touchkeys::keyForIndex(i)==k){auto r=touchkeys::button(i,gnav::fullMeter);tap(r.x+r.w/2,r.y+r.h/2);return;}
@@ -416,6 +420,21 @@ int main(){
  coverpopup::toggleRecord(gnav::selected);assert(coverpopup::armed);
  key(3);assert(!coverpopup::armed&&!coverpopup::grid.recording&&!heightpopup::survey.recording);
  tap(640,465);
+ #ifdef WEB_HOST_TEST
+ // Optional AP: disabled by default; only registered GET endpoints serve copies.
+ rtkcfg::data.WEB_AP_ENABLE=false;assert(!webdisplay::begin());
+ rtkcfg::data.WEB_AP_ENABLE=true;strcpy(rtkcfg::data.WEB_AP_PASSWORD,"abcdefgh1234");
+ rtkcfg::report={rtkcfg::Status::Ready,0,""};assert(webdisplay::begin()&&handlerCount==4);
+ httpd_req_t q{"/api/state"};webdisplay::data(&q);assert(q.status=="503 Service Unavailable");
+ webdisplay::publish(now);
+ q={"/api/state"};webdisplay::data(&q);
+ assert(q.status=="200 OK"&&q.type.find("application/json")==0&&q.payload.find("\"fix\"")!=std::string::npos);
+ assert(q.payload.find("abcdefgh1234")==std::string::npos);
+ q={"/api/work"};webdisplay::data(&q);assert(q.status=="200 OK"&&q.payload.size()>=4);
+ q={"/"};webdisplay::root(&q);assert(q.payload.find("WORK MAP")!=std::string::npos);
+ now+=2501;q={"/api/state"};webdisplay::data(&q);assert(q.status=="503 Service Unavailable");
+ webdisplay::cleanup();WiFi.mode(WIFI_OFF);
+ #endif
  draw();puts("Mock dashboard/guidance: Tab cycle, direct Day/Night, modal preservation, existing controls / concurrent maps / field export retry / map keypad PASS");
 }
 

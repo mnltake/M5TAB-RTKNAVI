@@ -1,4 +1,4 @@
-// Ver.0.8.11-dev pioarduino: Tab5 + EVK-X20P native USB CDC + Cat.M LTE/NTRIP.
+// Ver.0.8.12-dev pioarduino: Tab5 + EVK-X20P native USB CDC + Cat.M LTE/NTRIP.
 // ESP-IDF 5.5.2; retain the previously verified (5.4.x) FS workaround, re-test on hardware.
 // No persistent GNSS configuration is changed. RTCM3 corrections are forwarded.
 // Unplug EVK-X20P before boot; plug in after "Connect EVK-X20P".
@@ -355,14 +355,15 @@ static void drawDiagnostic(){
 #include "Dashboard.h"
 #include "Guidance.h"
 #include "LightbarRmt.h"
+#include "WebDisplay.h"
 void setup(){
   auto cfg=M5.config();M5.begin(cfg);Serial.begin(115200);
   // Keep the previous landscape selection, rotated 180 degrees (not mirrored).
   M5.Display.setRotation(3);if(M5.Display.width()<M5.Display.height())M5.Display.setRotation(2);M5.Display.fillScreen(TFT_BLACK);M5.Display.setTextSize(2);M5.Display.setTextColor(TFT_WHITE,TFT_BLACK);
-  M5.Display.setCursor(12,20);M5.Display.printf("EVK-X20P RTK LTE-M MONITOR  v0.8.11-dev  /  IDF %s",esp_get_idf_version());
+  M5.Display.setCursor(12,20);M5.Display.printf("EVK-X20P RTK LTE-M MONITOR  v0.8.12-dev  /  IDF %s",esp_get_idf_version());
   M5.Display.setBrightness(theme::day.brightness);
   M5.Power.setExtOutput(true);
-  Serial.printf("ESP-IDF %s / Arduino project v0.8.11-dev\n",esp_get_idf_version());
+  Serial.printf("ESP-IDF %s / Arduino project v0.8.12-dev\n",esp_get_idf_version());
 #if defined(CONFIG_USB_HOST_HUBS_SUPPORTED) && CONFIG_USB_HOST_HUBS_SUPPORTED
   Serial.println("SDK: USB hub support ENABLED");
 #else
@@ -389,6 +390,12 @@ void setup(){
     bool ok=lightbar::begin(rtkcfg::data.LED_BAR_PIN,rtkcfg::data.LED_BAR_HEX);
     Serial.printf("[LEDBAR] %s GPIO%d %s\n",rtkcfg::data.LED_BAR_HEX?"HEX":"STRIP",rtkcfg::data.LED_BAR_PIN,ok?"READY":"INIT FAILED");
   }
+#if RTK_WEB_DISPLAY
+  if(rtkcfg::data.WEB_AP_ENABLE){
+    if(!rtkcfg::webReady())Serial.println("[WEB] Disabled: set WEB_AP_PASSWORD (8-63 ASCII chars)");
+    else if(!webdisplay::begin())Serial.println("[WEB] Start failed; RTK continues");
+  }
+#endif
   usb_host_config_t hc={};hc.skip_phy_setup=false;hc.intr_flags=ESP_INTR_FLAG_LEVEL1;
   esp_err_t e=usb_host_install(&hc);
   if(e!=ESP_OK){setLink(esp_err_to_name(e));blekey::begin();draw();return;}
@@ -439,6 +446,9 @@ void loop(){
   static uint32_t next=0;
   if(millis()-next>=200){
     next=millis();draw();
+#if RTK_WEB_DISPLAY
+    webdisplay::publish(millis());
+#endif
 #if RTK_MEMORY_DIAG
     // Collect even with a map active; opening Diagnostics is not required.
     serviceMemory(millis());

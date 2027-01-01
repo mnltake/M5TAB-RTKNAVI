@@ -37,6 +37,8 @@ struct Settings {
  bool LED_BAR_ENABLE=false,LED_BAR_REVERSE=false,LED_BAR_HEX=false;
  int LED_BAR_PIN=49,LED_BAR_BRIGHTNESS=32;
  int HEIGHT_MAX_VACC_CM=5;
+ bool WEB_AP_ENABLE=false;
+ char WEB_AP_PASSWORD[64]="";
 };
 enum class Status:uint8_t {NotRead,Ready,NoSD,BadFilesystem,Missing,Invalid,IOError};
 struct Report {Status status=Status::NotRead;unsigned line=0;const char* reason="";};
@@ -56,6 +58,7 @@ inline const char* statusName(Status s){
 inline bool loaded(){return report.status==Status::Ready;}
 inline bool ntripReady(){return loaded()&&(!data.NTRIP_REQUIRE_AUTH||(data.NTRIP_USER[0]&&data.NTRIP_PASSWORD[0]));}
 inline bool historyReady(){return loaded()&&data.influxdb_token[0]&&data.influxdb_org[0]&&data.influxdb_database[0]&&data.influxdb_measurement[0];}
+inline bool webReady(){return loaded()&&data.WEB_AP_ENABLE&&strlen(data.WEB_AP_PASSWORD)>=8;}
 inline bool rainReady(){return loaded()&&data.yahoo_api_appid[0];}
 constexpr size_t MAX_FILE=8192,MAX_LINE=1024;
 inline std::string trim(const std::string& s){
@@ -111,7 +114,7 @@ inline Report parse(const std::string& input,Settings& output){
  "influxdb_host","influxdb_database","influxdb_token","influxdb_org","influxdb_measurement",
  "yahoo_api_appid","line_messageAPI_access_token","BLEKEY_NAME","BLEKEY_ADDRESS",
  "WORK_SWITCH_MODE","WORK_SWITCH_PIN","WORK_SWITCH_ACTIVE_LOW","WORK_SWITCH_DEBOUNCE_MS",
- "LED_BAR_ENABLE","LED_BAR_PIN","LED_BAR_BRIGHTNESS","LED_BAR_REVERSE","LED_BAR_TYPE","HEIGHT_MAX_VACC_CM"};
+ "LED_BAR_ENABLE","LED_BAR_PIN","LED_BAR_BRIGHTNESS","LED_BAR_REVERSE","LED_BAR_TYPE","HEIGHT_MAX_VACC_CM","WEB_AP_ENABLE","WEB_AP_PASSWORD"};
  size_t p=0;
  if(input.compare(0,3,"\xef\xbb\xbf")==0)p=3;
  while(p<input.size()){
@@ -124,6 +127,7 @@ inline Report parse(const std::string& input,Settings& output){
   size_t eq=l.find('=');if(eq==std::string::npos)return {Status::Invalid,ln,"expected key=value"};
   auto k=trim(l.substr(0,eq)),v=trim(l.substr(eq+1));
   constexpr int count=sizeof(keys)/sizeof(keys[0]);
+  static_assert(count<=32,"Configuration seen mask capacity");
   int i=0;for(;i<count;i++)if(k==keys[i])break;
   if(i==count)return {Status::Invalid,ln,"unknown key"};
   uint32_t bit=uint32_t(1)<<i;if(seen&bit)return {Status::Invalid,ln,"duplicate key"};seen|=bit;
@@ -159,6 +163,11 @@ inline Report parse(const std::string& input,Settings& output){
    case 27:ok=boolean(v,s.LED_BAR_REVERSE);break;
    case 28:ok=v=="HEX"||v=="STRIP";if(ok)s.LED_BAR_HEX=v=="HEX";break;
    case 29:ok=number(v,1,30,s.HEIGHT_MAX_VACC_CM);break;
+   case 30:ok=boolean(v,s.WEB_AP_ENABLE);break;
+   case 31:
+    ok=v.empty()||(v.size()>=8&&v.size()<=63);
+    for(unsigned char c:v)if(c<32||c>126)ok=false;
+    ok=ok&&copy(s.WEB_AP_PASSWORD,v);break;
   }
   if(!ok)return {Status::Invalid,ln,"invalid value"};
  }
