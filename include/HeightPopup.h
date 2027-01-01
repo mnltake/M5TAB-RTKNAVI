@@ -120,11 +120,11 @@ static void draw(M5Canvas& canvas,bool sprite,bool fixed,abnav::Geo pos,uint32_t
  label(d,900,280,b,2,DASH_MUTED);
  const char* st=g.saving?"SAVING CSV":g.recording?(!fixed?"WAIT RTK FIX":!std::isfinite(vacc)||vacc<=0||vacc*100>maxVAccCm?"WAIT VERTICAL ACC":"SURVEYING"):status==heightmap::SaveStatus::Failed?"SAVE FAILED - RETRY":status==heightmap::SaveStatus::Busy?"SD BUSY - RETRY":pending?"SAVE OLD FIELD FIRST":g.needsField?"RESELECT SHP":g.unsaved?"UNSAVED":status==heightmap::SaveStatus::Saved?"CSV SAVED":g.ready?"READY":"NO FIELD";
  label(d,900,308,st,2,g.recording?DASH_CYAN:status==heightmap::SaveStatus::Saved?DASH_GREEN:DASH_AMBER);
- snprintf(b,sizeof(b),"SCALE +/- %d cm",range);button(350,b);
- button(420,g.recording?"STOP + SAVE":"START SURVEY",g.recording||(g.ready&&!g.needsField&&!g.saving));
- button(490,"SAVE CSV",g.unsaved&&!g.saving&&!g.recording);
- button(558,confirmClear?"CONFIRM CLEAR":"CLEAR HEIGHT",g.ready&&!g.saving);
- button(622,"RETURN");
+ snprintf(b,sizeof(b),"[8] SCALE +/-%dcm",range);button(350,b);
+ button(420,g.recording?"[5] STOP + SAVE":"[5] START SURVEY",g.recording||(g.ready&&!g.needsField&&!g.saving));
+ button(490,"[6] SAVE CSV",g.unsaved&&!g.saving&&!g.recording);
+ button(558,confirmClear?"[9] CONFIRM CLEAR":"[9] CLEAR HEIGHT",g.ready&&!g.saving);
+ button(622,"[.] RETURN");
  d.fillRect(20,680,840,28,DASH_BG);
  for(int i=0;i<9;i++){heightmap::Cell c{};c.count=1;c.cm=(i-4)*range/4.0f;d.fillRect(190+i*36,680,36,15,heightmap::color(c,range));}
  snprintf(b,sizeof(b),"-%d cm",range);label(d,20,681,b,2,DASH_TEXT);

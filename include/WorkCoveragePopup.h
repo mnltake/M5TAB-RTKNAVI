@@ -3,6 +3,7 @@
 #include "WorkSwitch.h"
 #include "WorkHistoryData.h"
 #include "HeightPopup.h"
+#include "BleKeyInput.h"
 // Main/UI task only. Separate full-screen view; existing Tab cycle unchanged.
 namespace coverpopup {
 static coverage::Grid grid;
@@ -102,7 +103,7 @@ static void button(int x,int y,int w,const char* s,bool active=true){
 }
 static void touch(int x,int y,workprofile::Selection s,uint32_t now){
  if(x>=650&&x<880&&y>=8&&y<62){
-  if(heightMode)heightpopup::leave();
+  heightpopup::leave();confirmClear=false;
   heightMode=!heightMode;dirty=true;return;
  }
  if(heightMode){
@@ -118,6 +119,20 @@ static void touch(int x,int y,workprofile::Selection s,uint32_t now){
   dirty=true;
  }
  else if(y>=622&&y<678)close();
+}
+// Route physical keys through the same hit targets as touch, so there is
+// exactly one set of recording guards, confirmation timers and save logic.
+static void key(blekey::Key k,workprofile::Selection s,uint32_t now){
+ using K=blekey::Key;
+ switch(k){
+  case K::N0:touch(750,30,s,now);break; // switch map
+  case K::N5:touch(1000,450,s,now);break; // start/stop or arm/disarm
+  case K::N6:if(heightMode)touch(1000,518,s,now);break; // retry CSV
+  case K::N8:if(heightMode)touch(1000,378,s,now);break; // color range
+  case K::N9:touch(1000,heightMode?586:518,s,now);break; // clear, twice
+  case K::Enter:case K::Map:close();break;
+  default:break; // never dispatch underlying AB actions
+ }
 }
 template<class Surface>
 static void plot(Surface& d,int ox,int oy,bool fixed,abnav::Geo pos,const abnav::Line& ab){
@@ -198,7 +213,7 @@ static void draw(bool fixed,abnav::Geo pos,const abnav::Line& ab,workprofile::Se
   label(d,20,18,heightMode?"HEIGHT MAP":"WORK COVERAGE",3,DASH_TEXT);
 
   d.fillRoundRect(650,8,230,54,8,DASH_EDGE);
-  label(d,660,26,heightMode?"WORK MAP":"HEIGHT MAP",3,DASH_TEXT);
+  label(d,660,26,heightMode?"[0] WORK MAP":"[0] HEIGHT MAP",2,DASH_TEXT);
  }
  // Cross-recording indicator refreshes even when the other map is visible.
  d.fillRect(420,16,225,40,DASH_BG);
@@ -235,7 +250,7 @@ static void draw(bool fixed,abnav::Geo pos,const abnav::Line& ab,workprofile::Se
  bool profileOk=profileOK(s);
  const char* status=grid.needsField?"RESELECT SHP":!grid.ready?"NO FIELD":!profileOk?"CLEAR TO CHANGE WORK":!grid.recording?(gpioMode?(armed?"WAIT IMPLEMENT DOWN":"DISARMED"):"STOPPED"):!fixed?"WAIT RTK FIX":grid.prevValid?"RECORDING":"WAIT MOVEMENT / INSIDE";
  label(d,900,370,status,2,grid.recording&&fixed&&grid.prevValid?DASH_GREEN:DASH_AMBER);
- button(900,420,350,gpioMode?(armed?"DISARM":"ARM"):(grid.recording?"STOP":"START"),armed||grid.recording||(grid.ready&&!grid.needsField&&profileOk));
+ button(900,420,350,gpioMode?(armed?"[5] DISARM":"[5] ARM"):(grid.recording?"[5] STOP":"[5] START"),armed||grid.recording||(grid.ready&&!grid.needsField&&profileOk));
  d.fillRect(900,550,350,66,DASH_BG);
  if(gpioMode)label(d,900,555,workInput.active?"SW DOWN / ON":"SW UP / OFF",2,workInput.active?DASH_GREEN:DASH_MUTED);
  if(endDropped){snprintf(b,sizeof(b),"END LOST %u / WAIT %u",endDropped,endCount);label(d,900,582,b,2,DASH_RED);}
@@ -243,8 +258,8 @@ static void draw(bool fixed,abnav::Geo pos,const abnav::Line& ab,workprofile::Se
   snprintf(b,sizeof(b),"END %s (%u)",worklog::statusName(endStatus),endCount);
   label(d,900,582,b,2,endStatus==worklog::Status::Sent?DASH_GREEN:DASH_AMBER);
  }
- button(900,490,350,confirmClear?"CONFIRM CLEAR":"CLEAR MAP");
- button(900,622,350,"RETURN");
+ button(900,490,350,confirmClear?"[9] CONFIRM CLEAR":"[9] CLEAR MAP");
+ button(900,622,350,"[.] RETURN");
  d.fillRect(20,680,840,25,DASH_BG);
  label(d,20,683,"GRAY:FIELD GREEN:DONE RED:OVERLAP BLUE:PASS CYAN:NOW YELLOW:AB",2,DASH_MUTED);
  dash::cache[32].valid=false;clockBadge(1000,18,240,DASH_BG,DASH_TEXT);

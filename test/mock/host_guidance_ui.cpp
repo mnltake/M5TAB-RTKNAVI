@@ -268,7 +268,8 @@ int main(){
  // Map shortcut opens/closes from all four screens without changing the base.
  press(K::Map);assert(coverpopup::show&&!guidanceMode&&!dash::diagnostic);
  press(K::Tab);assert(coverpopup::show&&!guidanceMode&&!dash::diagnostic);
- press(K::N0);assert(coverpopup::show&&!guidanceMode);
+ press(K::N0);assert(coverpopup::show&&!guidanceMode&&coverpopup::heightMode);
+ press(K::N0);assert(coverpopup::show&&!guidanceMode&&!coverpopup::heightMode);
  press(K::Map);assert(!coverpopup::show&&!guidanceMode&&!dash::diagnostic);
  press(K::Tab);assert(guidanceMode&&!gnav::fullMeter);
  press(K::Map);assert(coverpopup::show&&guidanceMode&&!gnav::fullMeter);
@@ -297,7 +298,7 @@ int main(){
  fields::MapVertex verts[]={{0,0},{20,0},{20,20},{0,20},{0,0}};
  memcpy(f.map.vertices,verts,sizeof(verts));assert(coverpopup::grid.load(f));
  tap(1160,630);assert(coverpopup::show);
- tap(1000,450);assert(coverpopup::grid.recording);
+ press(K::N5);assert(coverpopup::grid.recording);
  press(K::Tab);assert(coverpopup::show);
  press(K::Day);assert(coverpopup::show);
  press(K::Map);assert(!coverpopup::show&&coverpopup::grid.recording);
@@ -305,11 +306,15 @@ int main(){
  now+=200;fix(35.000022,136.90002,false,3.6);draw();
  assert(coverpopup::grid.worked>0);
  tap(1160,630);assert(coverpopup::show);
- tap(1000,450);assert(!coverpopup::grid.recording);
+ press(K::N5);assert(!coverpopup::grid.recording);
  draw();assert(worklog::endCalls==1&&worklog::lastSummary.workedM2>0);
  draw();assert(coverpopup::endStatus==worklog::Status::Sent);
- tap(1000,510);assert(coverpopup::grid.worked>0);
- tap(1000,510);assert(!coverpopup::grid.worked);
+ press(K::N9);assert(coverpopup::grid.worked>0&&coverpopup::confirmClear);
+ // Changing screen cancels a pending clear; a second isolated key never deletes it.
+ press(K::N0);press(K::N0);assert(!coverpopup::confirmClear);
+ press(K::N9);assert(coverpopup::grid.worked>0);
+ now+=4001;press(K::N9);assert(coverpopup::grid.worked>0);
+ press(K::N9);assert(!coverpopup::grid.worked);
  tap(1000,650);assert(!coverpopup::show);
  // Automatic switch arming must never start from contact alone.
  coverpopup::configureSwitch(true,100);
@@ -317,7 +322,7 @@ int main(){
  now+=100;coverpopup::serviceSwitch(true,now,gnav::selected);
  assert(!coverpopup::armed&&!coverpopup::grid.recording);
  tap(1160,630);assert(coverpopup::show);
- tap(1000,450);assert(coverpopup::armed&&!coverpopup::grid.recording);
+ press(K::N5);assert(coverpopup::armed&&!coverpopup::grid.recording);
  coverpopup::serviceSwitch(true,now,gnav::selected);assert(coverpopup::grid.recording);
  press(K::Map);assert(!coverpopup::show&&coverpopup::armed&&coverpopup::grid.recording);
  now+=200;fix(35.00002,136.90002,false,3.6);coverpopup::serviceSwitch(true,now,gnav::selected);draw();
@@ -329,7 +334,7 @@ int main(){
  now+=200;fix(35.000024,136.90002,false,3.6);draw();assert(coverpopup::grid.worked==worked);
  coverpopup::serviceSwitch(true,now,gnav::selected);assert(!coverpopup::grid.recording);
  coverpopup::serviceSwitch(true,now+100,gnav::selected);assert(coverpopup::grid.recording);
- tap(1160,630);tap(1000,450);assert(!coverpopup::armed&&!coverpopup::grid.recording);
+ tap(1160,630);press(K::N5);assert(!coverpopup::armed&&!coverpopup::grid.recording);
  draw();assert(worklog::endCalls==2);
  coverpopup::serviceSwitch(true,now+110,gnav::selected);assert(!coverpopup::grid.recording);
  tap(1000,650);
@@ -338,10 +343,14 @@ int main(){
  coverpopup::grid.clear();
  tap(1160,630);tap(1000,450);assert(coverpopup::armed);
  coverpopup::serviceSwitch(true,now+120,gnav::selected);assert(coverpopup::grid.recording);
- tap(750,25);assert(coverpopup::heightMode);
- tap(1000,450);assert(heightpopup::survey.recording&&coverpopup::grid.recording);
+ press(K::N0);assert(coverpopup::heightMode);
+ auto beforeAB=gnav::lineAB;auto beforeRange=heightpopup::range;
+ press(K::N7);press(K::N3);press(K::N1);assert(coverpopup::show&&!fieldpopup::show&&!rainpopup::show);
+ assert(gnav::lineAB.a.lat==beforeAB.a.lat&&gnav::lineAB.a.lon==beforeAB.a.lon&&gnav::lineAB.widthCm==beforeAB.widthCm);
+ press(K::N8);assert(heightpopup::range!=beforeRange);
+ press(K::N5);assert(heightpopup::survey.recording&&coverpopup::grid.recording);
  now+=200;fix(35.00002,136.90002,false,3.6);draw();assert(heightpopup::survey.measured==1);
- tap(750,25);assert(!coverpopup::heightMode&&heightpopup::survey.recording);
+ press(K::N0);assert(!coverpopup::heightMode&&heightpopup::survey.recording);
  now+=200;fix(35.000022,136.90002,false,3.6);draw();assert(coverpopup::grid.worked>0);
  press(K::Map);assert(!coverpopup::show&&heightpopup::survey.recording&&!heightpopup::survey.saving);
  auto hc=coverpopup::grid.worked;
@@ -353,11 +362,11 @@ int main(){
  coverpopup::serviceSwitch(true,now,gnav::selected);coverpopup::serviceSwitch(true,now+100,gnav::selected);
  assert(coverpopup::grid.recording);
  press(K::Map);tap(750,25);assert(coverpopup::heightMode);
- tap(1000,510);assert(heightpopup::survey.recording&&!heightpopup::survey.saving);
- tap(1000,450);assert(heightpopup::survey.saving&&!heightpopup::survey.recording&&coverpopup::grid.recording);
+ press(K::N6);assert(heightpopup::survey.recording&&!heightpopup::survey.saving);
+ physicalKey(K::N5);assert(heightpopup::survey.saving&&!heightpopup::survey.recording&&coverpopup::grid.recording);
  draw();assert(!heightpopup::survey.unsaved&&!heightpopup::survey.saving&&coverpopup::grid.recording);
  // RETURN keeps survey running, and clearing work does not clear survey.
- tap(1000,450);tap(1000,650);assert(!coverpopup::show&&heightpopup::survey.recording);
+ press(K::N5);press(K::Enter);assert(!coverpopup::show&&heightpopup::survey.recording);
  now+=200;fix(35.00008,136.90002);draw();assert(heightpopup::survey.measured==3);
  press(K::Map);tap(750,25);assert(!coverpopup::heightMode);
  tap(1000,510);tap(1000,510);assert(!coverpopup::armed&&!coverpopup::grid.worked&&heightpopup::survey.measured==3&&heightpopup::survey.recording);
@@ -367,14 +376,19 @@ int main(){
  sdfields::hbusy=true;heightpopup::select(next);
  assert(heightpopup::pending&&heightpopup::survey.record==42&&heightpopup::survey.unsaved&&!heightpopup::survey.saving);
  sdfields::hbusy=false;sdfields::hfail=true;
- tap(750,25);tap(1000,510);
+ press(K::N0);physicalKey(K::N6);
  assert(heightpopup::survey.saving&&sdfields::hsavedRecord==42);
  draw();assert(heightpopup::pending&&!heightpopup::survey.saving&&heightpopup::survey.record==42&&heightpopup::survey.measured==3);
- sdfields::hfail=false;tap(1000,510);draw();
+ sdfields::hfail=false;press(K::N6);
  assert(!heightpopup::pending&&!heightpopup::survey.unsaved&&heightpopup::survey.record==43&&heightpopup::survey.measured==0&&!heightpopup::survey.needsField);
  // Same field selection retains measurements; never starts automatically.
  tap(1000,450);now+=200;fix(35.00002,136.90002);draw();
  assert(heightpopup::survey.measured==1);
+ press(K::N9);assert(heightpopup::survey.measured==1&&heightpopup::confirmClear);
+ press(K::N0);press(K::N0);assert(!heightpopup::confirmClear);
+ press(K::N9);assert(heightpopup::survey.measured==1);
+ press(K::N9);assert(!heightpopup::survey.measured&&!heightpopup::survey.recording);
+ press(K::N5);now+=200;fix(35.00002,136.90002);draw();assert(heightpopup::survey.measured==1);
  heightpopup::beginFieldSearch();heightpopup::select(next);
  assert(!heightpopup::survey.recording&&heightpopup::survey.measured==1&&!heightpopup::survey.needsField);
  tap(1000,450);tap(750,25);tap(1000,650);
@@ -383,7 +397,7 @@ int main(){
  coverpopup::toggleRecord(gnav::selected);assert(coverpopup::armed);
  key(3);assert(!coverpopup::armed&&!coverpopup::grid.recording&&!heightpopup::survey.recording);
  tap(640,465);
- draw();puts("Mock dashboard/guidance: Tab cycle, direct Day/Night, modal preservation, existing controls / concurrent maps / field export retry PASS");
+ draw();puts("Mock dashboard/guidance: Tab cycle, direct Day/Night, modal preservation, existing controls / concurrent maps / field export retry / map keypad PASS");
 }
 
 

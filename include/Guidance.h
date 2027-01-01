@@ -209,7 +209,7 @@ static void toggleFullMeter(){
 static void physicalKey(blekey::Key k){
   using K=blekey::Key;
   if(!initialized&&!coverpopup::show)return;
-  if(coverpopup::show){if(k==K::Enter||k==K::Map){coverpopup::close();initialized=false;dash::initialized=false;meterDirty=true;}return;}
+  if(coverpopup::show){coverpopup::key(k,selected,millis());if(!coverpopup::show){initialized=false;dash::initialized=false;meterDirty=true;}return;}
   if(profilepopup::show){
     if(k==K::Enter){profilepopup::close();initialized=false;meterDirty=true;}
     return;

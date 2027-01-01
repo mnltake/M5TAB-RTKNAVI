@@ -1,4 +1,17 @@
-# Tab5 X20P RTK Dashboard v0.8.7-dev (Concurrent maps)
+# Tab5 X20P RTK Dashboard v0.8.8-dev (Map keypad)
+
+## v0.8.8-dev: MAP画面の物理テンキー操作
+| キー | WORK MAP | HEIGHT MAP |
+| --- | --- | --- |
+| `0` | HEIGHT MAPへ | WORK MAPへ |
+| `5` | START/STOP または ARM/DISARM | START SURVEY / STOP + SAVE |
+| `6` | 無効 | SAVE CSV（停止時の再保存） |
+| `8` | 無効 | 色範囲 ±5/10/20/50cm 切替 |
+| `9` | CLEAR MAP | CLEAR HEIGHT |
+| `.` または Enter | 元画面へ戻る | 元画面へ戻る |
+| `/` / `*` | Night / Day | Night / Day |
+
+CLEARは従来どおり4秒以内に2回押す。マップ切替時は確認を解除。表示切替やRETURNでは両記録を継続。MAP表示中は裏のAB、SHP、Rain等のキー操作を実行しない。タッチも引き続き利用可能。ボタンに対応するキー番号を表示。
 
 ## v0.8.7-dev: WORK MAP / HEIGHT MAP 同時記録
 - WORK MAP の START / ARM と HEIGHT MAP の START SURVEY は独立。WorkSwitch OFFや旋回中も標高測量は継続。
