@@ -4,6 +4,7 @@
 #include "WorkHistoryData.h"
 #include "HeightPopup.h"
 #include "BleKeyInput.h"
+#include "WorkEta.h"
 // Main/UI task only. Separate full-screen view; existing Tab cycle unchanged.
 namespace coverpopup {
 static coverage::Grid grid;
@@ -16,6 +17,7 @@ static uint32_t debounceMs=100;
 static worksw::Debounce workInput;
 static workprofile::Selection armProfile{};
 static bool session=false;
+static worketa::Tracker eta;
 static uint32_t sessionAt=0,sessionSegments=0;
 static double sessionArea=0;
 static workprofile::Selection sessionProfile{};
@@ -27,7 +29,7 @@ static int64_t lastEndStamp=0;
 static bool endInFlight=false,endWait=false;
 static worklog::Status endStatus=worklog::Status::None;
 static void beginSession(workprofile::Selection s){
- session=true;sessionAt=millis();sessionSegments=grid.workSegments;sessionArea=grid.area();sessionProfile=s;
+ session=true;sessionAt=millis();sessionSegments=grid.workSegments;sessionArea=grid.area();sessionProfile=s;eta.begin(sessionArea);
 }
 static void finishSession(){
  if(!session)return;
@@ -48,6 +50,7 @@ static void finishSession(){
 }
 static void serviceEnd(uint32_t now){
  if(session&&!gpioMode&&!grid.recording)finishSession();
+ if(session&&grid.ready&&!grid.needsField)eta.observe(now,grid.area());
  worklog::Reply reply;
  while(worklog::pollEnd(reply)){
   if(!endCount||!endInFlight||reply.token!=pendingEnd[endHead].token)continue;
@@ -241,15 +244,31 @@ static void draw(bool fixed,abnav::Geo pos,const abnav::Line& ab,workprofile::Se
   else snprintf(b,sizeof(b),"PASS --/%d",c.total);
  }else snprintf(b,sizeof(b),"PASS --/--");
  label(d,900,136,b,2,DASH_CYAN);
- snprintf(b,sizeof(b),"FIELD %.2f a",grid.fieldArea()/100.0);label(d,900,160,b,3,DASH_TEXT);
- snprintf(b,sizeof(b),"DONE  %.2f a",grid.area()/100.0);label(d,900,208,b,3,DASH_GREEN);
- snprintf(b,sizeof(b),"OVERLAP %.2f a",grid.overlapArea()/100.0);label(d,900,237,b,2,DASH_RED);
- snprintf(b,sizeof(b),"%.1f %%",grid.percent());label(d,900,256,b,4,DASH_CYAN);
- d.fillRect(900,300,350,14,DASH_EDGE);int w=int(350*grid.percent()/100);if(w>0)d.fillRect(900,300,w,14,DASH_GREEN);
- snprintf(b,sizeof(b),"WIDTH %.2f m / GRID %.2f",ab.widthCm/100.0,grid.cell);label(d,900,332,b,2,DASH_MUTED);
+ snprintf(b,sizeof(b),"FIELD %.2f a",grid.fieldArea()/100.0);label(d,900,158,b,2,DASH_TEXT);
+ snprintf(b,sizeof(b),"DONE  %.2f a",grid.area()/100.0);label(d,900,182,b,3,DASH_GREEN);
+ snprintf(b,sizeof(b),"OVERLAP %.2f a",grid.overlapArea()/100.0);label(d,900,214,b,2,DASH_RED);
+ snprintf(b,sizeof(b),"%.1f %%",grid.percent());label(d,900,238,b,4,DASH_CYAN);
+ d.fillRect(900,278,350,14,DASH_EDGE);int w=int(350*grid.percent()/100);if(w>0)d.fillRect(900,278,w,14,DASH_GREEN);
+ snprintf(b,sizeof(b),"WIDTH %.2f m / GRID %.2f",ab.widthCm/100.0,grid.cell);label(d,900,298,b,2,DASH_MUTED);
+ auto estimate=eta.estimate(now,grid.ready&&!grid.needsField,session,fixed,grid.fieldArea(),grid.area());
+ using ES=worketa::State;
+ char duration[24],finish[24];worketa::duration(duration,sizeof(duration),estimate);
+ if(estimate.state==ES::NoField)snprintf(b,sizeof(b),"LEFT -- / --");
+ else snprintf(b,sizeof(b),"LEFT %.2f a / %s",estimate.remaining/100.0,duration);
+ label(d,900,324,b,2,DASH_TEXT);
+ if(estimate.state==ES::Ready){
+  worketa::finish(finish,sizeof(finish),jstclock::synced,static_cast<int64_t>(time(nullptr)),estimate);
+  snprintf(b,sizeof(b),"ETA %s / %.1fa/h",finish,estimate.rateAh);
+ }else if(estimate.state==ES::TooLong)snprintf(b,sizeof(b),"ETA >24h / %.1fa/h",estimate.rateAh);
+ else if(estimate.state==ES::Complete)snprintf(b,sizeof(b),"ETA COMPLETE");
+ else if(estimate.state==ES::Learning)snprintf(b,sizeof(b),"ETA --:--  LEARNING");
+ else if(estimate.state==ES::Stale)snprintf(b,sizeof(b),"ETA --:--  NO PROGRESS");
+ else if(estimate.state==ES::NoFix)snprintf(b,sizeof(b),"ETA --:--  WAIT FIX");
+ else snprintf(b,sizeof(b),"ETA --:--");
+ label(d,900,348,b,2,estimate.state==ES::Ready?DASH_CYAN:estimate.state==ES::Complete?DASH_GREEN:DASH_MUTED);
  bool profileOk=profileOK(s);
  const char* status=grid.needsField?"RESELECT SHP":!grid.ready?"NO FIELD":!profileOk?"CLEAR TO CHANGE WORK":!grid.recording?(gpioMode?(armed?"WAIT IMPLEMENT DOWN":"DISARMED"):"STOPPED"):!fixed?"WAIT RTK FIX":grid.prevValid?"RECORDING":"WAIT MOVEMENT / INSIDE";
- label(d,900,370,status,2,grid.recording&&fixed&&grid.prevValid?DASH_GREEN:DASH_AMBER);
+ label(d,900,380,status,2,grid.recording&&fixed&&grid.prevValid?DASH_GREEN:DASH_AMBER);
  button(900,420,350,gpioMode?(armed?"[5] DISARM":"[5] ARM"):(grid.recording?"[5] STOP":"[5] START"),armed||grid.recording||(grid.ready&&!grid.needsField&&profileOk));
  d.fillRect(900,550,350,66,DASH_BG);
  if(gpioMode)label(d,900,555,workInput.active?"SW DOWN / ON":"SW UP / OFF",2,workInput.active?DASH_GREEN:DASH_MUTED);

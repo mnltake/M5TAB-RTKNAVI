@@ -322,6 +322,7 @@ int main(){
  now+=200;fix(35.00002,136.90002,false,3.6);draw();
  now+=200;fix(35.000022,136.90002,false,3.6);draw();
  assert(coverpopup::grid.worked>0);
+ assert(coverpopup::eta.started&&coverpopup::eta.lastArea==coverpopup::grid.area());
  tap(1160,630);assert(coverpopup::show);
  press(K::N5);assert(!coverpopup::grid.recording);
  draw();assert(worklog::endCalls==1&&worklog::lastSummary.workedM2>0);
@@ -345,6 +346,7 @@ int main(){
  now+=200;fix(35.00002,136.90002,false,3.6);coverpopup::serviceSwitch(true,now,gnav::selected);draw();
  now+=200;fix(35.000022,136.90002,false,3.6);coverpopup::serviceSwitch(true,now,gnav::selected);draw();
  assert(coverpopup::grid.worked>0);
+ assert(coverpopup::eta.started&&coverpopup::eta.lastArea==coverpopup::grid.area());
  auto worked=coverpopup::grid.worked;
  coverpopup::serviceSwitch(false,now+1,gnav::selected);assert(coverpopup::armed&&!coverpopup::grid.recording);
  assert(worklog::endCalls==1);
