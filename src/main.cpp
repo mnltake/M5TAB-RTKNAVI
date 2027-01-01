@@ -1,7 +1,7 @@
 // Ver.0.8.20-dev pioarduino: Tab5 + EVK-X20P native USB CDC + Cat.M LTE/NTRIP.
 // ESP-IDF 5.5.2; retain the previously verified (5.4.x) FS workaround, re-test on hardware.
 // Explicit GNSS CONFIG actions only; no automatic configuration writes. RTCM3 forwarded.
-// Unplug EVK-X20P before boot; plug in after "Connect EVK-X20P".
+// Detect supported receivers whether connected before or after Tab5 startup.
 #include <Arduino.h>
 #include <M5Unified.h>
 #include <sdkconfig.h>
@@ -30,17 +30,26 @@ SET_LOOP_TASK_STACK_SIZE(24 * 1024);
 static gnsscfg::Controller gnssConfig;
 static bool txConfig=false;
 static constexpr uint8_t CDC_CTRL_IF=0, CDC_DATA_IF=1, EP_IN=0x82, EP_OUT=0x01;
-static constexpr size_t RX_SIZE=64;
+// Buffer several USB bulk packets per submission so continuous UBX frames are
+// consumed without a host re-submit gap at every 64-byte packet boundary.
+static constexpr size_t RX_SIZE=512;
 static usb_host_client_handle_t client=nullptr;
 static usb_device_handle_t gnss=nullptr;
 static usb_transfer_t *rx=nullptr,*ctrl=nullptr,*tx=nullptr;
 static bool ready=false, claim0=false, claim1=false;
 static bool rxBusy=false, ctrlBusy=false, txBusy=false, stopping=false, flushed=false;
+static bool rxRecover=false;
+static usb_transfer_status_t rxErrorStatus=USB_TRANSFER_STATUS_COMPLETED;
 static uint16_t txInFlightLen=0;
 static RtcmPacket usbPacket;
 static bool connected=false;
 static uint8_t pending[32]; static size_t pendingCount=0;
 static uint32_t bytesRx=0, nmeaCount=0, ubxCount=0, badChecks=0, lastRx=0;
+// NAV-PVT is 100 bytes including UBX header and checksum; capture one full frame.
+static uint8_t rxSample[128]{};
+static size_t rxSampleLen=0;
+static bool rxSamplePrinted=false;
+static bool rxParserTracePrinted=false;
 static char linkText[96]="Starting USB host";
 static char latestNmea[170]="";
 static char latestUbx[64]="";
@@ -73,6 +82,16 @@ static void daemonTask(void *) {
     uint32_t flags=0;
     esp_err_t e=usb_host_lib_handle_events(pdMS_TO_TICKS(10),&flags);
     if(e!=ESP_OK && e!=ESP_ERR_TIMEOUT) vTaskDelay(pdMS_TO_TICKS(10));
+  }
+}
+static void queueAttachedDevices(){
+  if(!client||gnss||pendingCount>=sizeof(pending))return;
+  uint8_t addresses[32]{};int count=0;
+  if(usb_host_device_addr_list_fill(int(sizeof(addresses)),addresses,&count)!=ESP_OK)return;
+  for(int i=0;i<count&&pendingCount<sizeof(pending);++i){
+    bool queued=false;
+    for(size_t j=0;j<pendingCount;++j)if(pending[j]==addresses[i]){queued=true;break;}
+    if(!queued)pending[pendingCount++]=addresses[i];
   }
 }
 static int hexDigit(char c) {
@@ -197,6 +216,7 @@ static void feedByte(uint8_t b){
 static void resetData(){
   gga=Fix{};pvt=Fix{};hpEpoch.reset();satelliteView.reset();fixTime=FixTime{};rmcSeen=false;haveBytes=false;
   nmeaCount=ubxCount=badChecks=bytesRx=0;
+  rxSampleLen=0;rxSamplePrinted=false;rxParserTracePrinted=false;
   state=0;inNmea=false;nmeaLen=0;latestNmea[0]=latestUbx[0]=0;
 }
 static void rxDone(usb_transfer_t*t){
@@ -204,11 +224,34 @@ static void rxDone(usb_transfer_t*t){
   if(t->status==USB_TRANSFER_STATUS_COMPLETED && !stopping){
     if(t->actual_num_bytes>0){
       bytesRx+=t->actual_num_bytes;lastRx=millis();haveBytes=true;
+      if(!rxSamplePrinted){
+        size_t take=sizeof(rxSample)-rxSampleLen;
+        if(take>size_t(t->actual_num_bytes))take=size_t(t->actual_num_bytes);
+        memcpy(rxSample+rxSampleLen,t->data_buffer,take);rxSampleLen+=take;
+        if(rxSampleLen==sizeof(rxSample)){
+          Serial.print("USB RX sample:");
+          for(size_t i=0;i<rxSampleLen;i++)Serial.printf(" %02X",rxSample[i]);
+          Serial.println();rxSamplePrinted=true;
+        }
+      }
       for(int i=0;i<t->actual_num_bytes;i++)feedByte(t->data_buffer[i]);
+      if(rxSamplePrinted&&!rxParserTracePrinted){
+        Serial.printf("USB parser trace: state=%u len=%u payload=%u model=%s navAllowed=%u UBX=%lu NMEA=%lu checksum=%lu\n",
+          unsigned(state),unsigned(ul),unsigned(up),gnsscfg::modelName(gnssConfig.model),unsigned(gnssConfig.navAllowed()),
+          (unsigned long)ubxCount,(unsigned long)nmeaCount,(unsigned long)badChecks);
+        rxParserTracePrinted=true;
+      }
     }
   }else if(!stopping){
-    Serial.printf("Bulk IN stopped: status=%d\n",int(t->status));
-    stopping=true;connected=false;usbAcceptRtcm.store(false);setLink("USB RX stopped; reconnect EVK");
+    rxErrorStatus=t->status;
+    Serial.printf("Bulk IN error: status=%d\n",int(t->status));
+    if(t->status==USB_TRANSFER_STATUS_NO_DEVICE||t->status==USB_TRANSFER_STATUS_CANCELED){
+      stopping=true;connected=false;usbAcceptRtcm.store(false);setLink("USB device lost; reconnecting");
+    }else{
+      // A transient USB bus/endpoint error halts the bulk pipe. Clear it and
+      // submit RX again; closing the device here can strand an attached F9P.
+      rxRecover=true;
+    }
   }
 }
 static void txDone(usb_transfer_t*t){
@@ -289,6 +332,14 @@ static void serviceUSB(){
     gnss=nullptr;stopping=false;connected=false;
   }
   if(connected)gnssConfig.timeout(millis());
+  if(connected&&rxRecover&&!stopping){
+    rxRecover=false;
+    esp_err_t e=usb_host_endpoint_clear(gnss,EP_IN);
+    Serial.printf("Bulk IN recovery: status=%d clear=%s\n",int(rxErrorStatus),esp_err_to_name(e));
+    if(e!=ESP_OK){
+      stopping=true;connected=false;usbAcceptRtcm.store(false);setLink("USB RX recovery failed; reconnecting");
+    }
+  }
   if(connected&&tx&&!txBusy&&!ctrlBusy&&gnssConfig.queued!=gnsscfg::Step::None){
     auto f=gnssConfig.next();
     if(f.n&&f.n<=sizeof(usbPacket.bytes)){
@@ -393,7 +444,12 @@ void setup(){
   M5.Display.setRotation(3);if(M5.Display.width()<M5.Display.height())M5.Display.setRotation(2);M5.Display.fillScreen(TFT_BLACK);M5.Display.setTextSize(2);M5.Display.setTextColor(TFT_WHITE,TFT_BLACK);
   M5.Display.setCursor(12,20);M5.Display.printf("X20P / F9P RTK LTE-M MONITOR  v0.8.20-dev  /  IDF %s",esp_get_idf_version());
   M5.Display.setBrightness(theme::day.brightness);
-  M5.Power.setExtOutput(true);
+  // A receiver powered before USB host startup can miss the initial attach.
+  // Cycle only USB-A VBUS so a preconnected receiver sees a fresh hot-plug.
+  M5.Power.setExtOutput(false,m5::ext_port_mask_t::ext_USB);
+  delay(500);
+  M5.Power.setExtOutput(true,m5::ext_port_mask_t::ext_USB);
+  delay(1000);
   Serial.printf("ESP-IDF %s / Arduino project v0.8.20-dev\n",esp_get_idf_version());
   Serial.printf("[STACK] loopTask configured=%lu bytes min-free=%lu bytes\n",(unsigned long)getArduinoLoopTaskStackSize(),(unsigned long)uxTaskGetStackHighWaterMark(nullptr));
 #if defined(CONFIG_USB_HOST_HUBS_SUPPORTED) && CONFIG_USB_HOST_HUBS_SUPPORTED
@@ -463,6 +519,13 @@ void loop(){
     serviceUSB();
     for(size_t i=0;i<pendingCount;i++)inspectDevice(pending[i]);
     pendingCount=0;serviceUSB();
+    static uint32_t lastDeviceScan=0;
+    uint32_t now=millis();
+    if(!gnss&&now-lastDeviceScan>=500){
+      lastDeviceScan=now;queueAttachedDevices();
+      for(size_t i=0;i<pendingCount;i++)inspectDevice(pending[i]);
+      pendingCount=0;serviceUSB();
+    }
   }else delay(50);
   if(gnsspopup::show)gnsspopup::touch();
   else if(!guidanceMode&&!coverpopup::show&&M5.Touch.getCount()){

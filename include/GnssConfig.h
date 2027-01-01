@@ -55,7 +55,15 @@ struct Controller {
  void connect(uint16_t p){*this=Controller{};pid=p;queued=Step::Probe;status="Identifying receiver";}
  void disconnect(){*this=Controller{};}
  void fail(const char* s){queued=waiting=Step::None;verified=saved=false;readValid=false;status=s;}
- void timeout(uint32_t now){if(waiting!=Step::None&&now-sentAt>=2200)fail("TIMEOUT - READ / retry");}
+ void timeout(uint32_t now){
+  if(waiting==Step::None||now-sentAt<2200)return;
+  if(waiting==Step::Probe){
+   // The receiver may still be booting when USB CDC first opens. Keep probing
+   // until MON-VER identifies it instead of leaving navigation gated forever.
+   waiting=Step::None;queued=Step::Probe;status="Probe timeout - retrying";return;
+  }
+  fail("TIMEOUT - READ / retry");
+ }
  bool read(){if(busy()||!pid)return false;verified=saved=readValid=false;queued=identified()?Step::Read:Step::Probe;status="Reading receiver";return true;}
  bool apply(unsigned hz){if(busy()||!identified()||!readValid||(hz!=5&&hz!=10))return false;target=preset(hz);verified=saved=false;queued=Step::WriteRam;status="Applying RAM only";return true;}
  bool save(bool fixed){if(busy()||!identified()||!readValid||!verified||saved||!fixed||!(current==target))return false;queued=Step::WriteSave;status="Saving BBR + Flash";return true;}

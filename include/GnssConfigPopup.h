@@ -4,8 +4,16 @@ namespace gnsspopup {
 static bool show=false,dirty=true,confirmSave=false;
 static unsigned hz=5;
 static char last[220]{};
+static bool autoReadPending=false;
+static uint8_t autoReadAttempts=0;
+static uint32_t autoReadAfter=0;
 static bool workBusy(){return coverpopup::armed||coverpopup::session||coverpopup::grid.recording||heightpopup::survey.recording||heightpopup::survey.saving;}
-static void open(){if(workBusy())return;show=true;dirty=true;confirmSave=false;hz=5;last[0]=0;}
+static void open(){
+ if(workBusy())return;
+ show=true;dirty=true;confirmSave=false;hz=5;last[0]=0;
+ // Keep trying after the connection-time read if it is still pending or failed.
+ autoReadPending=true;autoReadAttempts=0;autoReadAfter=millis();
+}
 static bool hit(int x,int y,int l,int t,int w,int h){return x>=l&&x<l+w&&y>=t&&y<t+h;}
 static void close(){if(gnssConfig.busy())return;show=false;confirmSave=false;dash::initialized=false;gnav::initialized=false;gnav::meterDirty=true;}
 static bool canSave(){return !workBusy()&&gnssConfig.verified&&!gnssConfig.saved&&gnssConfig.readValid&&gnav::live(millis()).fix;}
@@ -13,7 +21,7 @@ static void touch(){
  if(!M5.Touch.getCount())return;auto t=M5.Touch.getDetail();if(!t.wasPressed())return;
  if(hit(t.x,t.y,1050,15,200,54)){close();return;}
  if(gnssConfig.busy()||workBusy())return;
- if(hit(t.x,t.y,40,540,220,64)){gnssConfig.read();confirmSave=false;}
+ if(hit(t.x,t.y,40,540,220,64)){autoReadPending=false;gnssConfig.read();confirmSave=false;}
  else if(hit(t.x,t.y,280,540,180,64)){hz=5;confirmSave=false;}
  else if(hit(t.x,t.y,475,540,180,64)){hz=10;confirmSave=false;}
  else if(hit(t.x,t.y,670,540,260,64)){if(gnssConfig.apply(hz))hpEpoch.reset();confirmSave=false;}
@@ -23,7 +31,16 @@ static void touch(){
 }
 static void button(int x,int y,int w,const char* text,bool enabled){auto& d=M5.Display;d.fillRoundRect(x,y,w,64,8,enabled?dash::DASH_EDGE:dash::DASH_PANEL);d.drawRoundRect(x,y,w,64,8,dash::DASH_EDGE);dash::label(d,x+12,y+22,text,2,enabled?dash::DASH_TEXT:dash::DASH_MUTED);}
 static void draw(){
- if(!show)return;auto& c=gnssConfig;bool fix=gnav::live(millis()).fix;char sig[220];
+ if(!show)return;
+ uint32_t now=millis();
+ if(gnssConfig.readValid)autoReadPending=false;
+ else if(autoReadPending&&gnssConfig.pid&&!gnssConfig.busy()&&int32_t(now-autoReadAfter)>=0){
+  autoReadPending=false;
+  if(autoReadAttempts<3&&gnssConfig.read()){
+   ++autoReadAttempts;autoReadPending=true;autoReadAfter=now+4000;
+  }
+ }
+ auto& c=gnssConfig;bool fix=gnav::live(now).fix;char sig[220];
  snprintf(sig,sizeof(sig),"%s/%s/%u/%u/%u/%u/%u/%u/%u/%u/%u",c.status,c.firmware,unsigned(c.model),unsigned(c.busy()),unsigned(c.readValid),unsigned(c.verified),unsigned(c.saved),unsigned(fix),hz,unsigned(confirmSave),unsigned(workBusy()));
  if(!dirty&&!strcmp(last,sig))return;dirty=false;snprintf(last,sizeof(last),"%s",sig);
  auto& d=M5.Display;d.fillScreen(dash::DASH_BG);dash::label(d,40,22,"GNSS設定",4);
