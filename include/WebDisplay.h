@@ -5,6 +5,8 @@
 #define RTK_WEB_DISPLAY 1
 #endif
 #if RTK_WEB_DISPLAY
+// Explicit dependency for PlatformIO LDF (framework library, not registry).
+#include <Network.h>
 #include <WiFi.h>
 #include <esp_http_server.h>
 #include <esp_heap_caps.h>

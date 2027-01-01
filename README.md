@@ -1,4 +1,8 @@
-# Tab5 X20P RTK Dashboard v0.8.12-dev (Local Web display)
+# Tab5 X20P RTK Dashboard v0.8.13-dev (WiFi dependency fix)
+
+## v0.8.13-dev: WiFiのNetwork.h依存関係
+- Arduino-ESP32 3.xの既知のLDF問題を回避するため `lib_ldf_mode = deep` に変更し、同梱の `Network.h` をWiFiより前に明示include。ツールチェーンのバージョンを維持。
+- `pio run -t clean` で旧ビルドを除いて再コンパイル。Network.hそのものがない場合はフレームワークの展開を確認（外部Registryの同名ライブラリは不要）。
 
 ## v0.8.12-dev: 外部画面 (Web表示・試験版)
 - SDのconfig.iniに `WEB_AP_ENABLE=true`、`WEB_AP_PASSWORD=<自分で決めた8〜63文字のASCIIパスワード>` を追加して再起動。既定無効、空パスワードでは起動しない。
