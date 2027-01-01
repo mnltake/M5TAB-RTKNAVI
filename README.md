@@ -1,4 +1,10 @@
-# Tab5 X20P / F9P RTK Dashboard v0.8.20-dev (native USB only)
+# Tab5 X20P / F9P RTK Dashboard v1.0.0 (native USB only)
+
+## v1.0.0: V1 release
+- GNSS dashboard and RTK guidance, SHP field selection, work coverage and height survey maps, BLE keypad, rain forecast, InfluxDB work history, and optional read-only browser display.
+- GNSS CONFIG provides X20P control and F9P device identification over native USB, with 5/10 Hz presets and UART1/2 GGA/RMC output settings.
+- `config.example.ini` leaves APN, NTRIP host/mountpoint, and InfluxDB host blank. Fill in the values for your own service locally before copying it to the SD card.
+- PlatformIO `tab5_rtk` build and firmware write to the Tab5 ESP32-P4 completed successfully. Full field operation of GNSS, LTE/NTRIP, SD, BLE, and browser display still needs hardware confirmation.
 
 ## v0.8.20-dev: UART1 / UART2 NMEA出力
 - GNSS CONFIGにUART1/2のNMEA出力許可、GGA、RMCの6項目を追加。USB経由で設定・読み戻し。5/10HzのAPPLY RAMで両ポートのNMEA出力を有効にし、GGA/RMCを各測位周期に1回出力する。
