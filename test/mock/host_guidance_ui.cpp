@@ -77,7 +77,13 @@ namespace blekey { Snapshot snapshot(){return {State::Ready,-1};} }
 #include "Dashboard.h"
 // Reproduce the Arduino.h macro while compiling the complete UI.
 #define bit(b) (1UL << (b))
+#include "GnssConfig.h"
+static gnsscfg::Controller gnssConfig;
+#define RTK_GNSS_CONFIG 1
+static bool configOverlayDraw();
 #include "Guidance.h"
+#include "GnssConfigPopup.h"
+static bool configOverlayDraw(){if(!gnsspopup::show)return false;gnsspopup::draw();return true;}
 #ifdef WEB_HOST_TEST
 static struct {template<class... A> void printf(const char*,A...){} void println(const char*){}} Serial;
 #include "WebDisplay.h"
@@ -435,6 +441,8 @@ int main(){
  now+=2501;q={"/api/state"};webdisplay::data(&q);assert(q.status=="503 Service Unavailable");
  webdisplay::cleanup();WiFi.mode(WIFI_OFF);
  #endif
+ coverpopup::armed=true;gnsspopup::open();assert(!gnsspopup::show);coverpopup::armed=false;coverpopup::session=false;coverpopup::grid.recording=false;heightpopup::survey.recording=false;heightpopup::survey.saving=false;
+ gnsspopup::open();assert(gnsspopup::show);gnssConfig.connect(0x01a9);gnsspopup::close();assert(gnsspopup::show);gnssConfig.disconnect();gnsspopup::draw();gnsspopup::close();assert(!gnsspopup::show);
  draw();puts("Mock dashboard/guidance: Tab cycle, direct Day/Night, modal preservation, existing controls / concurrent maps / field export retry / map keypad PASS");
 }
 

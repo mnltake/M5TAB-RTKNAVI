@@ -1,6 +1,6 @@
-// Ver.0.8.16-dev pioarduino: Tab5 + EVK-X20P native USB CDC + Cat.M LTE/NTRIP.
+// Ver.0.8.17-dev pioarduino: Tab5 + EVK-X20P native USB CDC + Cat.M LTE/NTRIP.
 // ESP-IDF 5.5.2; retain the previously verified (5.4.x) FS workaround, re-test on hardware.
-// No persistent GNSS configuration is changed. RTCM3 corrections are forwarded.
+// Explicit GNSS CONFIG actions only; no automatic configuration writes. RTCM3 forwarded.
 // Unplug EVK-X20P before boot; plug in after "Connect EVK-X20P".
 #include <Arduino.h>
 #include <M5Unified.h>
@@ -21,12 +21,14 @@
 #include "BleKeypad.h"
 #include "JstClock.h"
 #include "MemoryDiagnostic.h"
+#include "GnssConfig.h"
 
 // SHP map creation, pass geometry and display rendering share the Arduino loop.
 // Reserve enough stack up front; this overrides Arduino-ESP32's default 8 KiB.
 SET_LOOP_TASK_STACK_SIZE(24 * 1024);
 
-static constexpr uint16_t GNSS_VID=0x1546, GNSS_PID=0x01AB;
+static gnsscfg::Controller gnssConfig;
+static bool txConfig=false;
 static constexpr uint8_t CDC_CTRL_IF=0, CDC_DATA_IF=1, EP_IN=0x82, EP_OUT=0x01;
 static constexpr size_t RX_SIZE=64;
 static usb_host_client_handle_t client=nullptr;
@@ -95,6 +97,7 @@ static double nmeaCoord(const char *s,const char *hem,bool isLat) {
   return hem[0]=='S'||hem[0]=='W' ? -dec:dec;
 }
 static void parseNmea(char *s) {
+  if(!gnssConfig.navAllowed())return;
   char *star=strchr(s,'*');
   if(!star||strlen(star)!=3) {++badChecks;return;}
   int hi=hexDigit(star[1]),lo=hexDigit(star[2]);
@@ -129,6 +132,15 @@ static uint32_t u32(const uint8_t*p){
 }
 static int32_t i32(const uint8_t *p){return static_cast<int32_t>(u32(p));}
 static void parseUbx(uint8_t cls,uint8_t id,const uint8_t *p,uint16_t len){
+  if(len<=3072){
+    auto oldModel=gnssConfig.model;bool wasVerified=gnssConfig.verified;gnssConfig.onMessage(cls,id,p,len);
+    if(!wasVerified&&gnssConfig.verified)hpEpoch.reset(); // require post-readback fix for permanent SAVE
+    if(oldModel!=gnssConfig.model){
+      Serial.printf("[GNSS] %s FW=%s\n",gnsscfg::modelName(gnssConfig.model),gnssConfig.firmware);
+      if(connected&&gnssConfig.navAllowed())usbAcceptRtcm.store(true);
+    }
+  }
+  if(!gnssConfig.navAllowed())return;
   ++ubxCount; snprintf(latestUbx,sizeof(latestUbx),"UBX %02X-%02X len=%u",cls,id,len);
   if(cls==0x01&&id==0x14){hpEpoch.onHp(p,len,millis());return;}
   if(cls==0x01&&id==0x07){
@@ -202,10 +214,10 @@ static void rxDone(usb_transfer_t*t){
 static void txDone(usb_transfer_t*t){
   txBusy=false;
   if(t->status==USB_TRANSFER_STATUS_COMPLETED && t->actual_num_bytes==txInFlightLen){
-    rtcmSentFrames.fetch_add(1);rtcmSentBytes.fetch_add(txInFlightLen);lastSentAt.store(millis());
+    if(!txConfig){rtcmSentFrames.fetch_add(1);rtcmSentBytes.fetch_add(txInFlightLen);lastSentAt.store(millis());}
   }else{
-    txErrors.fetch_add(1);
-    Serial.printf("RTCM USB OUT failed: status=%d bytes=%d/%u\n",int(t->status),t->actual_num_bytes,txInFlightLen);
+    if(txConfig)gnssConfig.fail("CONFIG USB OUT FAILED");else txErrors.fetch_add(1);
+    Serial.printf("GNSS USB OUT failed: status=%d bytes=%d/%u\n",int(t->status),t->actual_num_bytes,txInFlightLen);
     if(!stopping){stopping=true;connected=false;usbAcceptRtcm.store(false);setLink("RTCM USB OUT stopped; reconnect EVK");}
   }
 }
@@ -231,7 +243,7 @@ static void inspectDevice(uint8_t addr){
   const usb_device_desc_t *d=nullptr;
   if(usb_host_get_device_descriptor(dev,&d)!=ESP_OK||!d){usb_host_device_close(client,dev);return;}
   Serial.printf("USB ADDR=%u VID=%04X PID=%04X CLASS=%02X\n",addr,d->idVendor,d->idProduct,d->bDeviceClass);
-  if(d->idVendor!=GNSS_VID||d->idProduct!=GNSS_PID||gnss){
+  if(!gnsscfg::supported(d->idVendor,d->idProduct)||gnss){
     usb_host_device_close(client,dev);return;
   }
   gnss=dev;stopping=false;flushed=false;
@@ -245,8 +257,8 @@ static void inspectDevice(uint8_t addr){
   e=usb_host_transfer_alloc(sizeof(usbPacket.bytes),0,&tx);
   if(e!=ESP_OK){failOpen("Allocate RTCM OUT",e);return;}
   tx->device_handle=gnss;tx->bEndpointAddress=EP_OUT;tx->callback=txDone;
-  resetData();lastSentAt.store(0);if(rtcmQueue)xQueueReset(rtcmQueue);connected=true;usbAcceptRtcm.store(true);
-  setLink("Native USB CDC connected (1546:01AB)");
+  resetData();lastSentAt.store(0);if(rtcmQueue)xQueueReset(rtcmQueue);connected=true;gnssConfig.connect(d->idProduct);usbAcceptRtcm.store(gnssConfig.navAllowed());
+  char msg[80];snprintf(msg,sizeof(msg),"Native USB CDC connected (%04X:%04X)",d->idVendor,d->idProduct);setLink(msg);
   // USB CDC SET_CONTROL_LINE_STATE (DTR + RTS = 3), no payload.
   if(usb_host_transfer_alloc(8,0,&ctrl)==ESP_OK){
     const uint8_t setup[8]={0x21,0x22,0x03,0x00,CDC_CTRL_IF,0x00,0x00,0x00};
@@ -259,7 +271,7 @@ static void inspectDevice(uint8_t addr){
 static void serviceUSB(){
   if(stopping&&gnss){
     if(!flushed){
-      usbAcceptRtcm.store(false);
+      usbAcceptRtcm.store(false);gnssConfig.disconnect();
       if(rtcmQueue)xQueueReset(rtcmQueue);
       if(claim1){
         usb_host_endpoint_halt(gnss,EP_IN);usb_host_endpoint_flush(gnss,EP_IN);
@@ -276,12 +288,22 @@ static void serviceUSB(){
     if(usb_host_device_close(client,gnss)!=ESP_OK)return;
     gnss=nullptr;stopping=false;connected=false;
   }
-  if(connected&&tx&&!txBusy&&rtcmQueue){
+  if(connected)gnssConfig.timeout(millis());
+  if(connected&&tx&&!txBusy&&!ctrlBusy&&gnssConfig.queued!=gnsscfg::Step::None){
+    auto f=gnssConfig.next();
+    if(f.n&&f.n<=sizeof(usbPacket.bytes)){
+      memcpy(tx->data_buffer,f.bytes,f.n);tx->num_bytes=f.n;txInFlightLen=f.n;txConfig=true;
+      esp_err_t e=usb_host_transfer_submit(tx);
+      if(e==ESP_OK){txBusy=true;gnssConfig.sent(millis());}
+      else {gnssConfig.fail("CFG TX submit failed");failOpen("CFG OUT submit",e);}
+    }else gnssConfig.fail("CFG frame invalid");
+  }
+  if(connected&&tx&&!txBusy&&rtcmQueue&&gnssConfig.navAllowed()){
     if(xQueueReceive(rtcmQueue,&usbPacket,0)==pdTRUE){
       if(millis()-usbPacket.arrived>3000){rtcmDropped.fetch_add(1);}
       else if(usbPacket.length<=sizeof(usbPacket.bytes)){
         memcpy(tx->data_buffer,usbPacket.bytes,usbPacket.length);
-        tx->num_bytes=usbPacket.length;txInFlightLen=usbPacket.length;
+        tx->num_bytes=usbPacket.length;txInFlightLen=usbPacket.length;txConfig=false;
         esp_err_t e=usb_host_transfer_submit(tx);
         if(e==ESP_OK)txBusy=true;
         else{txErrors.fetch_add(1);failOpen("RTCM OUT submit",e);}
@@ -358,17 +380,21 @@ static void drawDiagnostic(){
 }
 #include "SdFields.h"
 #include "Dashboard.h"
+#define RTK_GNSS_CONFIG 1
+static bool configOverlayDraw();
 #include "Guidance.h"
+#include "GnssConfigPopup.h"
+static bool configOverlayDraw(){if(!gnsspopup::show)return false;gnsspopup::draw();return true;}
 #include "LightbarRmt.h"
 #include "WebDisplay.h"
 void setup(){
   auto cfg=M5.config();M5.begin(cfg);Serial.begin(115200);
   // Keep the previous landscape selection, rotated 180 degrees (not mirrored).
   M5.Display.setRotation(3);if(M5.Display.width()<M5.Display.height())M5.Display.setRotation(2);M5.Display.fillScreen(TFT_BLACK);M5.Display.setTextSize(2);M5.Display.setTextColor(TFT_WHITE,TFT_BLACK);
-  M5.Display.setCursor(12,20);M5.Display.printf("EVK-X20P RTK LTE-M MONITOR  v0.8.16-dev  /  IDF %s",esp_get_idf_version());
+  M5.Display.setCursor(12,20);M5.Display.printf("X20P / F9P RTK LTE-M MONITOR  v0.8.17-dev  /  IDF %s",esp_get_idf_version());
   M5.Display.setBrightness(theme::day.brightness);
   M5.Power.setExtOutput(true);
-  Serial.printf("ESP-IDF %s / Arduino project v0.8.16-dev\n",esp_get_idf_version());
+  Serial.printf("ESP-IDF %s / Arduino project v0.8.17-dev\n",esp_get_idf_version());
   Serial.printf("[STACK] loopTask configured=%lu bytes min-free=%lu bytes\n",(unsigned long)getArduinoLoopTaskStackSize(),(unsigned long)uxTaskGetStackHighWaterMark(nullptr));
 #if defined(CONFIG_USB_HOST_HUBS_SUPPORTED) && CONFIG_USB_HOST_HUBS_SUPPORTED
   Serial.println("SDK: USB hub support ENABLED");
@@ -411,7 +437,7 @@ void setup(){
   cc.async.client_event_callback=onClientEvent;cc.async.callback_arg=nullptr;
   e=usb_host_client_register(&cc,&client);
   if(e!=ESP_OK){setLink(esp_err_to_name(e));blekey::begin();draw();return;}
-  ready=true;setLink("Connect EVK-X20P to Tab5 USB-A");
+  ready=true;setLink("Connect X20P / F9P native USB");
   if(!blekey::begin())Serial.println("[BLE] Keypad worker start failed");
   if(!rain::begin())Serial.println("[RAIN] Queue allocation failed");
   if(!worklog::begin())Serial.println("[WORK] Queue allocation failed");
@@ -438,12 +464,18 @@ void loop(){
     for(size_t i=0;i<pendingCount;i++)inspectDevice(pending[i]);
     pendingCount=0;serviceUSB();
   }else delay(50);
-  screenTouch();
+  if(gnsspopup::show)gnsspopup::touch();
+  else if(!guidanceMode&&!coverpopup::show&&M5.Touch.getCount()){
+    auto t=M5.Touch.getDetail();
+    if(t.wasPressed()&&t.x>=430&&t.x<535&&t.y>=8&&t.y<50)gnsspopup::open();
+    else screenTouch();
+  }else screenTouch();
   // Only the main loop operates UI/GNSS state. At most one fresh physical key per cycle.
   blekey::Event event;
   if(blekey::poll(event)){
     Serial.printf("[KEY] %s\n",blekey::label(event.key));
-    physicalKey(event.key);
+    if(gnsspopup::show){if(event.key==blekey::Key::Enter)gnsspopup::close();}
+    else physicalKey(event.key);
   }
   if(coverpopup::gpioMode){
     bool changed=coverpopup::serviceSwitch(worksw::isDown(digitalRead(rtkcfg::data.WORK_SWITCH_PIN)==HIGH,rtkcfg::data.WORK_SWITCH_ACTIVE_LOW),millis(),gnav::selected);

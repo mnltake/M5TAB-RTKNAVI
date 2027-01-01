@@ -688,6 +688,9 @@ static void draw(){
   heightpopup::survey.sample(sample.fix,sample.pos,sample.msl,sample.vAcc,sample.tow,heightpopup::maxVAccCm);
   if(heightpopup::poll())coverpopup::dirty=true;
   coverpopup::serviceEnd(now);
+#if RTK_GNSS_CONFIG
+  if(configOverlayDraw())return;
+#endif
   if(coverpopup::show)coverpopup::draw(sample.fix,sample.pos,gnav::lineAB,gnav::selected,now);
   else if(guidanceMode)gnav::draw();else drawDashboard();
 }

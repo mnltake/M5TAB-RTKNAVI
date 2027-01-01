@@ -1,4 +1,12 @@
-# Tab5 X20P RTK Dashboard v0.8.16-dev (full-height Web dial)
+# Tab5 X20P / F9P RTK Dashboard v0.8.17-dev (GNSS configuration)
+
+## v0.8.17-dev: GNSS CONFIG（試験版）
+- USB 1546:01AB (X20P) / 1546:01A9 (F9P候補) ネイティブCDC対応。F9P候補はMON-VERのMODでF9Pと確定するまで測位・RTCM転送を禁止。他のu-blox製品とPIDが共通のため。X20Pの従来のデータ受信はMON-VER失敗でも維持。
+- DASHBOARD/DIAGNOSTICSのGNSS CFGをタップ。接続時にMON-VERとVALGET（RAM）を自動読み出しするだけで、自動書込なし。READで再取得。5Hz（推奨）/10Hz、APPLY RAM（VALSET）、ACKとVALGETの一致でRAM verified。
+- 受信機は停止中、作業・測量はSTOP/DISARMすること。作業または測量中は設定画面・変更不可。RTK FIXを再取得した後、SAVE BBR+FLASH→CONFIRM SAVEで明示保存し、両方のレイヤーをVALGETで検証。保存失敗や電源断時は再READして確認。
+- 対象9項目: CFG-RATE-MEAS/NAV、USBのNAV-PVT/HPPOSLLH/GGA/GSV出力、RTCM3入力、UBX/NMEA出力許可。PVT/HP各測位、GSV約1Hz。既存の他の出力・衛星系・補正方式・アンテナ等の設定は変更しない。10Hzの実測対応は受信機と信号構成に依存。1Hz・衛星系・動的モデル・最低仰角の個別変更は未実装。
+- RTCMとCFGのUSB OUTは同じ送信枠を順番に利用。CFGの送信をRTCM統計に数えない。Webは従来通り読み取り専用。
+- F9PのUSB-UART変換器経由は未対応。F9PとX20Pの両方で実機確認が必要。
 
 ## v0.8.16-dev: 横画面で円形メーターを画面高さいっぱいに
 - ガイダンス横画面はメーターを左側の全高に配置し、ヘッダー・画面切替・DAY/NIGHT・全画面ボタンを右側へ移動。
