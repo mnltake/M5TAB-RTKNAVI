@@ -1,4 +1,10 @@
-# Tab5 X20P RTK Dashboard v0.8.8-dev (Map keypad)
+# Tab5 X20P RTK Dashboard v0.8.9-dev (Memory diagnostics)
+
+## v0.8.9-dev: 一時メモリ監視
+- Diagnostics画面の最下部に内蔵8bitヒープとPSRAMヒープの使用（allocated）、空き（free）、起動後の最小空き（min）、最大連続空き（largest）をKiBで表示。1秒周期更新、既存診断項目は維持。
+- 全画面共通で5秒ごとにシリアル `[MEM]` に同じ情報をバイト単位で出力。WORK MAP / HEIGHT MAP を開いたまま確認可能。
+- ESP-IDFのheap_caps_get_infoを使用。物理RAM容量そのものではなく、対象用途に登録された動的ヒープの統計（静的領域を含むビルド時使用量とは別）。minはESP-IDF集計の低水位。
+- 一時デバッグ機能：platformio.ini の `-DRTK_MEMORY_DIAG=1` を `=0` にして再ビルドすれば無効（レイアウトも12行に復帰）。SD設定変更不要。
 
 ## v0.8.8-dev: MAP画面の物理テンキー操作
 | キー | WORK MAP | HEIGHT MAP |

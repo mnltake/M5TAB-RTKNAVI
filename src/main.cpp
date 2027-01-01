@@ -1,4 +1,4 @@
-// Ver.0.8.8-dev pioarduino: Tab5 + EVK-X20P native USB CDC + Cat.M LTE/NTRIP.
+// Ver.0.8.9-dev pioarduino: Tab5 + EVK-X20P native USB CDC + Cat.M LTE/NTRIP.
 // ESP-IDF 5.5.2; retain the previously verified (5.4.x) FS workaround, re-test on hardware.
 // No persistent GNSS configuration is changed. RTCM3 corrections are forwarded.
 // Unplug EVK-X20P before boot; plug in after "Connect EVK-X20P".
@@ -20,6 +20,7 @@
 #include "UbxHpEpoch.h"
 #include "BleKeypad.h"
 #include "JstClock.h"
+#include "MemoryDiagnostic.h"
 
 static constexpr uint16_t GNSS_VID=0x1546, GNSS_PID=0x01AB;
 static constexpr uint8_t CDC_CTRL_IF=0, CDC_DATA_IF=1, EP_IN=0x82, EP_OUT=0x01;
@@ -291,12 +292,25 @@ static void serviceUSB(){
 static const char* fixName(int q){
   switch(q){case 4:return "RTK FIX";case 5:return "RTK FLOAT";case 2:return "DGPS";case 1:return "SINGLE";case 6:return "DR";default:return "NO FIX";}
 }
-static char shown[12][170]={};
+#if RTK_MEMORY_DIAG
+static memdiag::Monitor memoryMonitor;
+static void serviceMemory(uint32_t now){
+  memoryMonitor.sample(now);
+  if(!memoryMonitor.logDue(now))return;
+  const auto& i=memoryMonitor.internal;const auto& p=memoryMonitor.psram;
+  Serial.printf("[MEM] INTERNAL bytes: used=%lu free=%lu min=%lu largest=%lu | PSRAM bytes: used=%lu free=%lu min=%lu largest=%lu\n",
+    (unsigned long)i.allocated,(unsigned long)i.free,(unsigned long)i.minimum,(unsigned long)i.largest,
+    (unsigned long)p.allocated,(unsigned long)p.free,(unsigned long)p.minimum,(unsigned long)p.largest);
+}
+#endif
+static char shown[RTK_MEMORY_DIAG?14:12][170]={};
 static void line(int i,const char*s,uint16_t color=TFT_WHITE){
   if(strcmp(shown[i],s)==0)return;
   snprintf(shown[i],sizeof(shown[i]),"%s",s);
-  int y=80+i*52;
-  M5.Display.fillRect(10,y,M5.Display.width()-20,44,TFT_BLACK);
+  constexpr int pitch=RTK_MEMORY_DIAG?42:52;
+  int y=80+i*pitch;
+  M5.Display.fillRect(10,y,M5.Display.width()-20,pitch-8,TFT_BLACK);
+  M5.Display.setTextSize(2);
   M5.Display.setCursor(14,y+8);M5.Display.setTextColor(color,TFT_BLACK);M5.Display.print(s);
 }
 static void drawDiagnostic(){
@@ -331,6 +345,11 @@ static void drawDiagnostic(){
   else snprintf(b,sizeof(b),"Last USB OUT --   CRC errors %lu   dropped %lu   TX errors %lu",
       (unsigned long)rtcmBadCrc.load(),(unsigned long)rtcmDropped.load(),(unsigned long)txErrors.load());
   line(11,b);
+#if RTK_MEMORY_DIAG
+  memoryMonitor.sample(now);
+  memdiag::format(b,sizeof(b),"INT HEAP",memoryMonitor.internal);line(12,b,TFT_WHITE);
+  memdiag::format(b,sizeof(b),"PSRAM HEAP",memoryMonitor.psram);line(13,b,TFT_WHITE);
+#endif
 }
 #include "SdFields.h"
 #include "Dashboard.h"
@@ -340,10 +359,10 @@ void setup(){
   auto cfg=M5.config();M5.begin(cfg);Serial.begin(115200);
   // Keep the previous landscape selection, rotated 180 degrees (not mirrored).
   M5.Display.setRotation(3);if(M5.Display.width()<M5.Display.height())M5.Display.setRotation(2);M5.Display.fillScreen(TFT_BLACK);M5.Display.setTextSize(2);M5.Display.setTextColor(TFT_WHITE,TFT_BLACK);
-  M5.Display.setCursor(12,20);M5.Display.printf("EVK-X20P RTK LTE-M MONITOR  v0.8.8-dev  /  IDF %s",esp_get_idf_version());
+  M5.Display.setCursor(12,20);M5.Display.printf("EVK-X20P RTK LTE-M MONITOR  v0.8.9-dev  /  IDF %s",esp_get_idf_version());
   M5.Display.setBrightness(theme::day.brightness);
   M5.Power.setExtOutput(true);
-  Serial.printf("ESP-IDF %s / Arduino project v0.8.8-dev\n",esp_get_idf_version());
+  Serial.printf("ESP-IDF %s / Arduino project v0.8.9-dev\n",esp_get_idf_version());
 #if defined(CONFIG_USB_HOST_HUBS_SUPPORTED) && CONFIG_USB_HOST_HUBS_SUPPORTED
   Serial.println("SDK: USB hub support ENABLED");
 #else
@@ -420,6 +439,10 @@ void loop(){
   static uint32_t next=0;
   if(millis()-next>=200){
     next=millis();draw();
+#if RTK_MEMORY_DIAG
+    // Collect even with a map active; opening Diagnostics is not required.
+    serviceMemory(millis());
+#endif
     if(lightbar::ready){
       auto v=gnav::live(millis());auto r=v.usable?gnav::lineAB.solve(v.pos):abnav::Result{};
       bool working=coverpopup::gpioMode?coverpopup::workInput.active:coverpopup::grid.recording;

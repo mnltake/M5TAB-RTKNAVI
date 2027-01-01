@@ -78,7 +78,7 @@ static void navButton(){
 }
 static void openScreen(){
   auto&d=M5.Display;clearCache();d.fillScreen(diagnostic?TFT_BLACK:DASH_BG);
-  if(diagnostic){memset(shown,0,sizeof(shown));d.setTextSize(2);label(d,12,20,"EVK-X20P  v0.8.0-dev  USB / LTE DIAGNOSTICS",2,TFT_WHITE);button(true);navButton();themeButton(680,8,176);return;}
+  if(diagnostic){memset(shown,0,sizeof(shown));d.setTextSize(2);label(d,12,20,"EVK-X20P  v0.8.9-dev  DIAGNOSTICS",2,TFT_WHITE);button(true);navButton();themeButton(680,8,176);return;}
   label(d,16,18,"X20P  /  RTK DASHBOARD",3);button(false);navButton();themeButton(680,8,176);
   panel(16,65,404,465,"POSITION");
   panel(432,65,408,465,"SKY VIEW");
@@ -215,3 +215,4 @@ static void drawDashboard(){
   snprintf(b,sizeof(b),"%s",linkText);cell(12,30,662,1220,26,b,2,connected?DASH_GREEN:DASH_AMBER);
   if(graphFirst||now-graphAt>=1000){graphFirst=false;graphAt=now;renderGraphs(now,fresh);}
 }
+
