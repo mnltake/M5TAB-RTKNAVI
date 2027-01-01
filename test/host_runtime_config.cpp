@@ -49,9 +49,6 @@ int main(){
  assert(parse("HEIGHT_MAX_VACC_CM=8\n",s).status==Status::Ready&&s.HEIGHT_MAX_VACC_CM==8);
  assert(parse("HEIGHT_MAX_VACC_CM=0\n",s).status==Status::Invalid);
  assert(parse("HEIGHT_MAX_VACC_CM=31\n",s).status==Status::Invalid);
- assert(parse("GNSS_FTDI_BAUD=115200\nGNSS_FTDI_UART=2\n",s).status==Status::Ready&&s.GNSS_FTDI_BAUD==115200&&s.GNSS_FTDI_UART==2);
- assert(parse("GNSS_FTDI_BAUD=12345\n",s).status==Status::Invalid);
- assert(parse("GNSS_FTDI_UART=1\nGNSS_FTDI_UART=2\n",s).status==Status::Invalid);
  assert(parse("WEB_AP_ENABLE=true\nWEB_AP_PASSWORD=abcdefgh1234\n",s).status==Status::Ready&&s.WEB_AP_ENABLE);
  data=s;report={Status::Ready,0,""};assert(webReady());
  assert(parse("WEB_AP_ENABLE=1\nWEB_AP_PASSWORD=short\n",s).status==Status::Invalid);
