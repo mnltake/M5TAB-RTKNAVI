@@ -37,7 +37,8 @@ struct Display {
  template<class... A> void setTextSize(A...){}
  template<class... A> void setFont(A...){}
  template<class... A> void setTextColor(A...){}
- template<class... A> void setCursor(A...){}
+ unsigned clockWrites=0;
+ void setCursor(int x,int y){if((x==580&&y==634)||(x==290&&y==624))++clockWrites;}
  template<class... A> void print(A...){}
  int brightness=0;
  void setBrightness(int v){brightness=v;}
@@ -46,7 +47,7 @@ struct Display {
 };
 struct M5Canvas:Display {
  M5Canvas(Display*){} void setColorDepth(int){} void setPsram(bool){}
- void* createSprite(int,int){return this;} void deleteSprite(){} void pushSprite(int,int){}
+ void* createSprite(int,int){return this;} void deleteSprite(){} unsigned pushes=0,clockAtPush=0;void pushSprite(int,int){++pushes;clockAtPush=clockWrites;}
 };
 struct TouchDetail { int x,y; bool wasPressed(){return true;} };
 struct Touch { TouchDetail t; int getCount(){return 1;} TouchDetail getDetail(){return t;} };
@@ -233,9 +234,25 @@ int main(){
  dash::initialized=false;draw();
  press(K::Tab);assert(guidanceMode&&!gnav::fullMeter&&dash::cache[32].valid&&!strcmp(dash::cache[32].text,"--:--:--"));
  press(K::Tab);assert(guidanceMode&&gnav::fullMeter&&dash::cache[32].valid&&!strcmp(dash::cache[32].text,"--:--"));
- // Meter repaint invalidates and redraws the time even if the second is unchanged.
- gnav::meterDirty=true;gnav::renderMeter(gnav::lineAB.solve(gnav::live(now).pos),"TEST",false);
- assert(!dash::cache[32].valid);gnav::draw();assert(dash::cache[32].valid&&!strcmp(dash::cache[32].text,"--:--"));
+ // A new meter frame includes the clock before the single sprite transfer.
+ auto rclock=gnav::lineAB.solve(gnav::live(now).pos);
+ auto directClocks=M5.Display.clockWrites;
+ auto spriteClocks=gnav::meterCanvas.clockWrites;
+ auto pushes=gnav::meterCanvas.pushes;
+ gnav::meterDirty=true;gnav::renderMeter(rclock,"TEST",false);
+ assert(dash::cache[32].valid&&!strcmp(dash::cache[32].text,"--:--"));
+ assert(gnav::meterCanvas.pushes==pushes+1&&gnav::meterCanvas.clockAtPush==spriteClocks+1);
+ assert(M5.Display.clockWrites==directClocks); // no separate LCD overlay
+ pushes=gnav::meterCanvas.pushes;spriteClocks=gnav::meterCanvas.clockWrites;
+ gnav::renderMeter(rclock,"TEST",false);
+ assert(gnav::meterCanvas.pushes==pushes&&gnav::meterCanvas.clockWrites==spriteClocks);
+ // Simulate a stale minute cache; refresh the sprite even with a steady needle.
+ strcpy(dash::cache[32].text,"12:34");
+ gnav::renderMeter(rclock,"TEST",false);
+ assert(gnav::meterCanvas.pushes==pushes+1&&gnav::meterCanvas.clockAtPush==spriteClocks+1);
+ assert(!strcmp(dash::cache[32].text,"--:--")&&M5.Display.clockWrites==directClocks);
+ gnav::draw();assert(M5.Display.clockWrites==directClocks&&dash::cache[32].valid);
+
 
  press(K::Tab);assert(!guidanceMode&&dash::diagnostic&&!gnav::meterReady&&dash::cache[32].valid&&!strcmp(dash::cache[32].text,"--:--:--"));
  press(K::Night);assert(dash::nightMode&&M5.Display.brightness==theme::night.brightness&&dash::diagnostic);

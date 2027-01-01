@@ -442,22 +442,50 @@ static void dial(Surface&d,int ox,int oy,const abmeter::Reading&m,const char*mes
   centerText(d,cx,cy+S(105),status,full?3:2,valueColor);
   centerText(d,cx,cy+S(138),m.valid?(floating?"RTK FLOAT":"RTK FIX"):"GNSS ANTENNA",full?3:2,floating?palette.floatDial:GREY_DIAL);
 }
+// The full-screen clock lies INSIDE the dial sprite. Compose it before
+// transferring the frame; never clear/repaint it as a second LCD operation.
+template<class Surface>
+static void paintFullClock(Surface& d,int originX,int originY,const char* text){
+  constexpr int x=580,y=634,w=120,h=34;
+  d.fillRect(x-originX,y-originY,w,h,dash::palette.face);
+  d.setFont(&fonts::Font0);
+  dash::label(d,x-originX,y-originY,text,4,dash::DASH_TEXT);
+}
 static void renderMeter(const Result&r,const char*msg,bool floating){
   auto v=abmeter::reading(r.valid,r.errorTravel);
   char value[40];abmeter::number(value,sizeof(value),v);
   int angle=v.valid?int(std::lround(v.angle*10)):999999;
   // Include CENTER/OVER state even when rounding gives the same value.
   char state[48];snprintf(state,sizeof(state),"%c%c%c:%s",v.center?'C':'-',v.over?'O':'-',floating?'F':'-',v.valid?"":msg);
-  if(!meterDirty&&angle==meterLastAngle&&!strcmp(value,meterLastValue)&&!strcmp(state,meterLastReason))return;
-  meterDirty=false;meterLastAngle=angle;
-  snprintf(meterLastValue,sizeof(meterLastValue),"%s",value);
-  snprintf(meterLastReason,sizeof(meterLastReason),"%s",state);
+  bool gaugeChanged=meterDirty||!meterPainted||angle!=meterLastAngle||strcmp(value,meterLastValue)||strcmp(state,meterLastReason);
+  char clockText[24]{};
+  auto& clock=dash::cache[32];
+  bool clockChanged=false;
+  if(fullMeter){
+    jstclock::display(clockText,sizeof(clockText),false);
+    clockChanged=!clock.valid||strcmp(clock.text,clockText)||clock.color!=dash::DASH_TEXT;
+  }
+  if(!gaugeChanged&&!clockChanged)return;
+  if(gaugeChanged){
+    meterDirty=false;meterLastAngle=angle;
+    snprintf(meterLastValue,sizeof(meterLastValue),"%s",value);
+    snprintf(meterLastReason,sizeof(meterLastReason),"%s",state);
+  }
   auto l=abmeter::layout(fullMeter);
-  if(meterReady){dial(meterCanvas,0,0,v,msg,fullMeter,floating);meterCanvas.pushSprite(l.x,l.y);}
-  else dial(M5.Display,l.x,l.y,v,msg,fullMeter,floating);
-  // A changing needle repaints the whole dial, including the clock overlay.
+  if(meterReady){
+    if(gaugeChanged)dial(meterCanvas,0,0,v,msg,fullMeter,floating);
+    if(fullMeter)paintFullClock(meterCanvas,l.x,l.y,clockText);
+    meterCanvas.pushSprite(l.x,l.y);
+  }else{
+    // Allocation failure fallback: still render both fields and cache minute.
+    if(gaugeChanged)dial(M5.Display,l.x,l.y,v,msg,fullMeter,floating);
+    if(fullMeter)paintFullClock(M5.Display,0,0,clockText);
+  }
   meterPainted=true;
-  if(fullMeter)dash::cache[32].valid=false;
+  if(fullMeter){
+    clock.valid=true;clock.color=dash::DASH_TEXT;
+    snprintf(clock.text,sizeof(clock.text),"%s",clockText);
+  }
 }
 static void renderMap(const Result&r){
   using namespace dash;
@@ -526,10 +554,9 @@ static void draw(){
   if(fieldpopup::show)fieldpopup::draw();else renderMeter(r,msg,v.usable&&!v.fix);
   const uint16_t gnssColor=v.fix?DASH_GREEN:v.usable?DASH_AMBER:DASH_RED;
   if(fullMeter){
-    // 5 characters x 24px (Font0 size 4), centered at x=640.
-    // Use the dial face background, or base background when an SHP popup
-    // has prevented the dial from being redrawn after opening/theme change.
-    clockBadge(580,634,120,meterPainted?palette.face:DASH_BG,DASH_TEXT,4,false);
+    // The normal clock is already in the dial frame. Only the SHP modal
+    // can suppress that frame, so keep its independent clock update.
+    if(fieldpopup::show)clockBadge(580,634,120,meterPainted?palette.face:DASH_BG,DASH_TEXT,4,false);
     bleBadge(28,680,234,DASH_PANEL);
     snprintf(b,sizeof(b),"%.2f m%s",lineAB.widthCm/100.0,lineAB.doubleWidth?" x2":"");
     cell(0,28,96,234,43,b,4,DASH_CYAN);
