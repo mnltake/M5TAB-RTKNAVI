@@ -1,4 +1,9 @@
-# Tab5 X20P RTK Dashboard v0.8.14-dev (loopTask stack fix)
+# Tab5 X20P RTK Dashboard v0.8.15-dev (landscape Web meter)
+
+## v0.8.15-dev: タブレット横画面 / DAY・NIGHT
+- 横向きでは画面の高さに合わせてアナログ横偏差メーターを最大化し、速度、PASS、圃場・作業情報を右側に配置。縦向きも使用可能。
+- DAY（明るい白系）とNIGHT（暗色系）を独立切替し、ブラウザ内に選択を保存。地図の色分けは維持。対応ブラウザでは全画面ボタンを表示。
+- タブレットは端末側で横向きに回転。Web表示専用で、Tab5本体の配色・操作・通信処理は変更なし。
 
 ## v0.8.14-dev: SHP選択時のloopTaskスタック不足対策
 - Arduino loopTaskのスタックを8KiBから24KiBへ拡張（内部RAM +16KiB）。SHPの読み取りタスクは変更なし。
