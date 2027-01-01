@@ -1,4 +1,4 @@
-// Ver.0.8.17-dev pioarduino: Tab5 + EVK-X20P native USB CDC + Cat.M LTE/NTRIP.
+// Ver.0.8.18-dev pioarduino: Tab5 + EVK-X20P native USB CDC + Cat.M LTE/NTRIP.
 // ESP-IDF 5.5.2; retain the previously verified (5.4.x) FS workaround, re-test on hardware.
 // Explicit GNSS CONFIG actions only; no automatic configuration writes. RTCM3 forwarded.
 // Unplug EVK-X20P before boot; plug in after "Connect EVK-X20P".
@@ -30,6 +30,11 @@ SET_LOOP_TASK_STACK_SIZE(24 * 1024);
 static gnsscfg::Controller gnssConfig;
 static bool txConfig=false;
 static constexpr uint8_t CDC_CTRL_IF=0, CDC_DATA_IF=1, EP_IN=0x82, EP_OUT=0x01;
+static uint8_t epIn=EP_IN,epOut=EP_OUT, dataIf=CDC_DATA_IF;
+static bool ftdiMode=false,ftdiReady=false;
+static unsigned ftdiStep=0,ftdiBaudIndex=0,ftdiBaud=38400;
+static bool transportReady(){return !ftdiMode||ftdiReady;}
+static void failOpen(const char*,esp_err_t);
 static constexpr size_t RX_SIZE=64;
 static usb_host_client_handle_t client=nullptr;
 static usb_device_handle_t gnss=nullptr;
@@ -137,6 +142,7 @@ static void parseUbx(uint8_t cls,uint8_t id,const uint8_t *p,uint16_t len){
     if(!wasVerified&&gnssConfig.verified)hpEpoch.reset(); // require post-readback fix for permanent SAVE
     if(oldModel!=gnssConfig.model){
       Serial.printf("[GNSS] %s FW=%s\n",gnsscfg::modelName(gnssConfig.model),gnssConfig.firmware);
+      if(ftdiMode&&gnssConfig.model==gnsscfg::Model::F9P){char msg[96];snprintf(msg,sizeof(msg),"FTDI F9P UART%d %u baud",gnssConfig.port,ftdiBaud);setLink(msg);}
       if(connected&&gnssConfig.navAllowed())usbAcceptRtcm.store(true);
     }
   }
@@ -202,9 +208,11 @@ static void resetData(){
 static void rxDone(usb_transfer_t*t){
   rxBusy=false;
   if(t->status==USB_TRANSFER_STATUS_COMPLETED && !stopping){
-    if(t->actual_num_bytes>0){
-      bytesRx+=t->actual_num_bytes;lastRx=millis();haveBytes=true;
-      for(int i=0;i<t->actual_num_bytes;i++)feedByte(t->data_buffer[i]);
+    if(t->actual_num_bytes>0&&transportReady()){
+      unsigned n=0;
+      if(ftdiMode)n=ftdi::payload(t->data_buffer,t->actual_num_bytes,RX_SIZE,[](uint8_t b){feedByte(b);});
+      else{n=t->actual_num_bytes;for(unsigned i=0;i<n;i++)feedByte(t->data_buffer[i]);}
+      if(n){bytesRx+=n;lastRx=millis();haveBytes=true;}
     }
   }else if(!stopping){
     Serial.printf("Bulk IN stopped: status=%d\n",int(t->status));
@@ -223,6 +231,11 @@ static void txDone(usb_transfer_t*t){
 }
 static void ctrlDone(usb_transfer_t*t){
   ctrlBusy=false;
+  if(ftdiMode){
+    if(stopping)return;
+    if(t->status!=USB_TRANSFER_STATUS_COMPLETED){Serial.printf("[FTDI] ctrl step=%u status=%d\n",ftdiStep,int(t->status));failOpen("FTDI control failed",ESP_FAIL);return;}
+    ++ftdiStep;return;
+  }
   Serial.printf("CDC DTR/RTS result=%d\n",int(t->status));
   // A STALL on modem control is nonfatal; native u-blox USB may ignore it.
 }
@@ -234,7 +247,7 @@ static void onClientEvent(const usb_host_client_event_msg_t*e,void*){
   }
 }
 static void failOpen(const char *where,esp_err_t e){
-  Serial.printf("%s: %s\n",where,esp_err_to_name(e));setLink("USB CDC setup failed; reconnect");
+  Serial.printf("%s: %s\n",where,esp_err_to_name(e));setLink("USB GNSS setup failed; reconnect");
   stopping=true;connected=false;usbAcceptRtcm.store(false);
 }
 static void inspectDevice(uint8_t addr){
@@ -246,19 +259,35 @@ static void inspectDevice(uint8_t addr){
   if(!gnsscfg::supported(d->idVendor,d->idProduct)||gnss){
     usb_host_device_close(client,dev);return;
   }
+  ftdiMode=ftdi::supported(d->idVendor,d->idProduct);ftdiReady=false;ftdiStep=0;ftdiBaudIndex=0;
+  epIn=EP_IN;epOut=EP_OUT;dataIf=CDC_DATA_IF;
+  if(ftdiMode){
+    const usb_config_desc_t* conf=nullptr;ftdi::Endpoints endpoints{};
+    if(usb_host_get_active_config_descriptor(dev,&conf)!=ESP_OK||!conf){usb_host_device_close(client,dev);setLink("FTDI config descriptor unavailable");return;}
+    const auto* raw=reinterpret_cast<const uint8_t*>(conf);size_t n=uint16_t(raw[2])|(uint16_t(raw[3])<<8);
+    if(n>4096||!ftdi::endpoints(raw,n,endpoints)){usb_host_device_close(client,dev);setLink("FTDI bulk endpoints not found");return;}
+    epIn=endpoints.in;epOut=endpoints.out;dataIf=endpoints.iface;
+    ftdiBaud=rtkcfg::data.GNSS_FTDI_BAUD?rtkcfg::data.GNSS_FTDI_BAUD:ftdi::baudRates[0];
+    Serial.printf("[FTDI] if=%u IN=%02X OUT=%02X baud=%u UART%d\n",dataIf,epIn,epOut,ftdiBaud,rtkcfg::data.GNSS_FTDI_UART);
+  }
   gnss=dev;stopping=false;flushed=false;
-  esp_err_t e=usb_host_interface_claim(client,gnss,CDC_CTRL_IF,0);
-  if(e!=ESP_OK){failOpen("Claim CDC control",e);return;}claim0=true;
-  e=usb_host_interface_claim(client,gnss,CDC_DATA_IF,0);
-  if(e!=ESP_OK){failOpen("Claim CDC data",e);return;}claim1=true;
+  esp_err_t e=ESP_OK;
+  if(!ftdiMode){e=usb_host_interface_claim(client,gnss,CDC_CTRL_IF,0);if(e!=ESP_OK){failOpen("Claim CDC control",e);return;}claim0=true;}
+  e=usb_host_interface_claim(client,gnss,dataIf,0);
+  if(e!=ESP_OK){failOpen("Claim GNSS data",e);return;}claim1=true;
   e=usb_host_transfer_alloc(RX_SIZE,0,&rx);
   if(e!=ESP_OK){failOpen("Allocate RX",e);return;}
-  rx->device_handle=gnss;rx->bEndpointAddress=EP_IN;rx->callback=rxDone;rx->num_bytes=RX_SIZE;
+  rx->device_handle=gnss;rx->bEndpointAddress=epIn;rx->callback=rxDone;rx->num_bytes=RX_SIZE;
   e=usb_host_transfer_alloc(sizeof(usbPacket.bytes),0,&tx);
   if(e!=ESP_OK){failOpen("Allocate RTCM OUT",e);return;}
-  tx->device_handle=gnss;tx->bEndpointAddress=EP_OUT;tx->callback=txDone;
-  resetData();lastSentAt.store(0);if(rtcmQueue)xQueueReset(rtcmQueue);connected=true;gnssConfig.connect(d->idProduct);usbAcceptRtcm.store(gnssConfig.navAllowed());
-  char msg[80];snprintf(msg,sizeof(msg),"Native USB CDC connected (%04X:%04X)",d->idVendor,d->idProduct);setLink(msg);
+  tx->device_handle=gnss;tx->bEndpointAddress=epOut;tx->callback=txDone;
+  resetData();lastSentAt.store(0);if(rtcmQueue)xQueueReset(rtcmQueue);connected=true;
+  gnssConfig.connect(d->idProduct,ftdiMode?rtkcfg::data.GNSS_FTDI_UART:0);usbAcceptRtcm.store(!ftdiMode&&gnssConfig.navAllowed());
+  char msg[96];snprintf(msg,sizeof(msg),"%s connected (%04X:%04X)",ftdiMode?"FTDI UART":"Native USB CDC",d->idVendor,d->idProduct);setLink(msg);
+  if(ftdiMode){
+    if(usb_host_transfer_alloc(8,0,&ctrl)!=ESP_OK){failOpen("FTDI control alloc",ESP_ERR_NO_MEM);return;}
+    ctrl->device_handle=gnss;ctrl->bEndpointAddress=0;ctrl->num_bytes=8;ctrl->callback=ctrlDone;return;
+  }
   // USB CDC SET_CONTROL_LINE_STATE (DTR + RTS = 3), no payload.
   if(usb_host_transfer_alloc(8,0,&ctrl)==ESP_OK){
     const uint8_t setup[8]={0x21,0x22,0x03,0x00,CDC_CTRL_IF,0x00,0x00,0x00};
@@ -274,8 +303,8 @@ static void serviceUSB(){
       usbAcceptRtcm.store(false);gnssConfig.disconnect();
       if(rtcmQueue)xQueueReset(rtcmQueue);
       if(claim1){
-        usb_host_endpoint_halt(gnss,EP_IN);usb_host_endpoint_flush(gnss,EP_IN);
-        usb_host_endpoint_halt(gnss,EP_OUT);usb_host_endpoint_flush(gnss,EP_OUT);
+        usb_host_endpoint_halt(gnss,epIn);usb_host_endpoint_flush(gnss,epIn);
+        usb_host_endpoint_halt(gnss,epOut);usb_host_endpoint_flush(gnss,epOut);
       }
       flushed=true;
     }
@@ -283,13 +312,31 @@ static void serviceUSB(){
     if(rx){usb_host_transfer_free(rx);rx=nullptr;}
     if(ctrl){usb_host_transfer_free(ctrl);ctrl=nullptr;}
     if(tx){usb_host_transfer_free(tx);tx=nullptr;}
-    if(claim1){if(usb_host_interface_release(client,gnss,CDC_DATA_IF)!=ESP_OK)return;claim1=false;}
+    if(claim1){if(usb_host_interface_release(client,gnss,dataIf)!=ESP_OK)return;claim1=false;}
     if(claim0){if(usb_host_interface_release(client,gnss,CDC_CTRL_IF)!=ESP_OK)return;claim0=false;}
     if(usb_host_device_close(client,gnss)!=ESP_OK)return;
-    gnss=nullptr;stopping=false;connected=false;
+    gnss=nullptr;stopping=false;connected=false;ftdiMode=ftdiReady=false;
   }
-  if(connected)gnssConfig.timeout(millis());
-  if(connected&&tx&&!txBusy&&!ctrlBusy&&gnssConfig.queued!=gnsscfg::Step::None){
+  if(connected&&ftdiMode&&!ftdiReady&&!ctrlBusy&&!txBusy){
+    if(ftdiStep>=ftdi::ControlCount){
+      ftdiReady=true;resetData();gnssConfig.connect(0x6015,rtkcfg::data.GNSS_FTDI_UART);
+      Serial.printf("[FTDI] %u baud 8N1 ready, probing MON-VER\n",ftdiBaud);
+    }else{
+      auto c=ftdi::control(ftdiStep,ftdiBaud);
+      uint8_t setup[]={0x40,c.request,uint8_t(c.value),uint8_t(c.value>>8),uint8_t(c.index),uint8_t(c.index>>8),0,0};
+      memcpy(ctrl->data_buffer,setup,8);ctrl->num_bytes=8;
+      esp_err_t e=usb_host_transfer_submit_control(client,ctrl);
+      if(e==ESP_OK)ctrlBusy=true;else failOpen("FTDI control submit",e);
+    }
+  }
+  if(connected&&transportReady()){
+    bool probe=gnssConfig.waiting==gnsscfg::Step::Probe;gnssConfig.timeout(millis());
+    if(ftdiMode&&probe&&!gnssConfig.busy()&&gnssConfig.model==gnsscfg::Model::Unknown&&!rtkcfg::data.GNSS_FTDI_BAUD&&ftdiBaudIndex+1<ftdi::BaudCount){
+      ftdiBaud=ftdi::baudRates[++ftdiBaudIndex];ftdiReady=false;ftdiStep=0;
+      gnssConfig.connect(0x6015,rtkcfg::data.GNSS_FTDI_UART);Serial.printf("[FTDI] probe timeout, try %u baud\n",ftdiBaud);
+    }
+  }
+  if(connected&&transportReady()&&tx&&!txBusy&&!ctrlBusy&&gnssConfig.queued!=gnsscfg::Step::None){
     auto f=gnssConfig.next();
     if(f.n&&f.n<=sizeof(usbPacket.bytes)){
       memcpy(tx->data_buffer,f.bytes,f.n);tx->num_bytes=f.n;txInFlightLen=f.n;txConfig=true;
@@ -298,7 +345,7 @@ static void serviceUSB(){
       else {gnssConfig.fail("CFG TX submit failed");failOpen("CFG OUT submit",e);}
     }else gnssConfig.fail("CFG frame invalid");
   }
-  if(connected&&tx&&!txBusy&&rtcmQueue&&gnssConfig.navAllowed()){
+  if(connected&&transportReady()&&tx&&!txBusy&&rtcmQueue&&gnssConfig.navAllowed()){
     if(xQueueReceive(rtcmQueue,&usbPacket,0)==pdTRUE){
       if(millis()-usbPacket.arrived>3000){rtcmDropped.fetch_add(1);}
       else if(usbPacket.length<=sizeof(usbPacket.bytes)){
@@ -310,7 +357,7 @@ static void serviceUSB(){
       }
     }
   }
-  if(connected&&rx&&!rxBusy){
+  if(connected&&transportReady()&&rx&&!rxBusy){
     esp_err_t e=usb_host_transfer_submit(rx);
     if(e==ESP_OK)rxBusy=true;else failOpen("Bulk IN submit",e);
   }
@@ -391,10 +438,10 @@ void setup(){
   auto cfg=M5.config();M5.begin(cfg);Serial.begin(115200);
   // Keep the previous landscape selection, rotated 180 degrees (not mirrored).
   M5.Display.setRotation(3);if(M5.Display.width()<M5.Display.height())M5.Display.setRotation(2);M5.Display.fillScreen(TFT_BLACK);M5.Display.setTextSize(2);M5.Display.setTextColor(TFT_WHITE,TFT_BLACK);
-  M5.Display.setCursor(12,20);M5.Display.printf("X20P / F9P RTK LTE-M MONITOR  v0.8.17-dev  /  IDF %s",esp_get_idf_version());
+  M5.Display.setCursor(12,20);M5.Display.printf("X20P / F9P RTK LTE-M MONITOR  v0.8.18-dev  /  IDF %s",esp_get_idf_version());
   M5.Display.setBrightness(theme::day.brightness);
   M5.Power.setExtOutput(true);
-  Serial.printf("ESP-IDF %s / Arduino project v0.8.17-dev\n",esp_get_idf_version());
+  Serial.printf("ESP-IDF %s / Arduino project v0.8.18-dev\n",esp_get_idf_version());
   Serial.printf("[STACK] loopTask configured=%lu bytes min-free=%lu bytes\n",(unsigned long)getArduinoLoopTaskStackSize(),(unsigned long)uxTaskGetStackHighWaterMark(nullptr));
 #if defined(CONFIG_USB_HOST_HUBS_SUPPORTED) && CONFIG_USB_HOST_HUBS_SUPPORTED
   Serial.println("SDK: USB hub support ENABLED");
@@ -437,7 +484,7 @@ void setup(){
   cc.async.client_event_callback=onClientEvent;cc.async.callback_arg=nullptr;
   e=usb_host_client_register(&cc,&client);
   if(e!=ESP_OK){setLink(esp_err_to_name(e));blekey::begin();draw();return;}
-  ready=true;setLink("Connect X20P / F9P native USB");
+  ready=true;setLink("Connect X20P / F9P USB");
   if(!blekey::begin())Serial.println("[BLE] Keypad worker start failed");
   if(!rain::begin())Serial.println("[RAIN] Queue allocation failed");
   if(!worklog::begin())Serial.println("[WORK] Queue allocation failed");

@@ -79,7 +79,7 @@ static void navButton(){
 static void configButton(){M5.Display.fillRoundRect(430,8,105,42,8,DASH_EDGE);label(M5.Display,436,20,"GNSS CFG",2,DASH_TEXT);}
 static void openScreen(){
   auto&d=M5.Display;clearCache();d.fillScreen(diagnostic?TFT_BLACK:DASH_BG);
-  if(diagnostic){memset(shown,0,sizeof(shown));d.setTextSize(2);label(d,12,20,"GNSS  v0.8.17-dev  DIAGNOSTICS",2,TFT_WHITE);button(true);navButton();themeButton(680,8,176);configButton();return;}
+  if(diagnostic){memset(shown,0,sizeof(shown));d.setTextSize(2);label(d,12,20,"GNSS  v0.8.18-dev  DIAGNOSTICS",2,TFT_WHITE);button(true);navButton();themeButton(680,8,176);configButton();return;}
   label(d,16,18,"GNSS  /  RTK DASHBOARD",3);button(false);navButton();themeButton(680,8,176);configButton();
   panel(16,65,404,465,"POSITION");
   panel(432,65,408,465,"SKY VIEW");

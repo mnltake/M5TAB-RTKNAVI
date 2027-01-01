@@ -1,4 +1,11 @@
-# Tab5 X20P / F9P RTK Dashboard v0.8.17-dev (GNSS configuration)
+# Tab5 X20P / F9P RTK Dashboard v0.8.18-dev (FTDI FT-X)
+
+## v0.8.18-dev: F9P USB-UART (0403:6015) 試験対応
+- FTDI FT-XのUSB vendor controlで8N1、フロー制御なし、ボーレート、低遅延、バッファ消去を設定。受信パケットの先頭2バイトのステータスを除去し、既存GNSS解析へ渡す。ネイティブCDCも維持。
+- SD config.ini: GNSS_FTDI_BAUD=0（既定、自動で38400/115200/230400/9600/57600/460800/921600/19200を順次MON-VERで試す）、GNSS_FTDI_UART=1（既定UART1、UART2なら2）。値が既知ならボーレートを指定して探索を省略。
+- 接続先のF9P型式をMON-VERで確認するまでRTCM・設定変更は禁止。UBX入出力がUART側で無効の場合は先に受信機の設定が必要。
+- GNSS CFGの設定対象をUART1またはUART2に切り替える。受信機自身のUARTボーレートは変更しない。RTCM3、UBX、NMEAの設定先も同じUARTにする。
+- UART1/2の選択は基板の結線に合わせること（自動判定なし）。実機テストは未実施。
 
 ## v0.8.17-dev: GNSS CONFIG（試験版）
 - USB 1546:01AB (X20P) / 1546:01A9 (F9P候補) ネイティブCDC対応。F9P候補はMON-VERのMODでF9Pと確定するまで測位・RTCM転送を禁止。他のu-blox製品とPIDが共通のため。X20Pの従来のデータ受信はMON-VER失敗でも維持。

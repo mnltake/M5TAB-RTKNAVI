@@ -30,7 +30,7 @@ static void draw(){
  d.fillRoundRect(1050,15,200,54,8,dash::DASH_EDGE);dash::label(d,1080,34,"CLOSE",2,c.busy()?dash::DASH_MUTED:dash::DASH_TEXT);
  char b[130];snprintf(b,sizeof(b),"%s   USB PID %04X   FW %s",gnsscfg::modelName(c.model),unsigned(c.pid),c.firmware[0]?c.firmware:"--");dash::label(d,40,92,b,2);
  snprintf(b,sizeof(b),"STATUS: %s   |   %s",c.status,fix?"RTK FIX":"WAIT RTK FIX");dash::label(d,40,130,b,2,c.verified?dash::DASH_GREEN:dash::DASH_AMBER);
- dash::label(d,44,187,"CURRENT (RAM)",2,dash::DASH_MUTED);dash::label(d,460,187,"VALUE",2,dash::DASH_MUTED);dash::label(d,750,187,"RTKNAVI PRESET",2,dash::DASH_MUTED);
+ snprintf(b,sizeof(b),"CURRENT (RAM / %s)",c.port==1?"UART1":c.port==2?"UART2":"USB");dash::label(d,44,187,b,2,dash::DASH_MUTED);dash::label(d,460,187,"VALUE",2,dash::DASH_MUTED);dash::label(d,750,187,"RTKNAVI PRESET",2,dash::DASH_MUTED);
  auto target=gnsscfg::preset(hz);
  for(size_t i=0;i<gnsscfg::Count;i++){int y=220+int(i)*31;dash::label(d,44,y,gnsscfg::keys[i].label,2);if(c.readValid)snprintf(b,sizeof(b),"%u",unsigned(c.current.v[i]));else strcpy(b,"--");dash::label(d,460,y,b,2);snprintf(b,sizeof(b),"%u",unsigned(target.v[i]));dash::label(d,750,y,b,2,c.readValid&&c.current.v[i]==target.v[i]?dash::DASH_GREEN:dash::DASH_AMBER);}
  bool idle=!c.busy()&&!workBusy();button(40,540,220,"READ",idle&&c.pid);button(280,540,180,hz==5?"[5 Hz]":"5 Hz",idle);button(475,540,180,hz==10?"[10 Hz]":"10 Hz",idle);

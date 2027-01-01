@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <memory>
 #include <new>
+#include "FtdiUsb.h"
 
 namespace rtkcfg {
 struct Settings {
@@ -39,6 +40,7 @@ struct Settings {
  int HEIGHT_MAX_VACC_CM=5;
  bool WEB_AP_ENABLE=false;
  char WEB_AP_PASSWORD[64]="";
+ int GNSS_FTDI_BAUD=0,GNSS_FTDI_UART=1;
 };
 enum class Status:uint8_t {NotRead,Ready,NoSD,BadFilesystem,Missing,Invalid,IOError};
 struct Report {Status status=Status::NotRead;unsigned line=0;const char* reason="";};
@@ -108,13 +110,13 @@ inline Report parse(const std::string& input,Settings& output){
  if(input.size()>MAX_FILE)return {Status::Invalid,0,"file too large"};
  std::unique_ptr<Settings> staging(new(std::nothrow) Settings{});
  if(!staging)return {Status::IOError,0,"memory"};
- Settings& s=*staging;uint32_t seen=0;unsigned ln=0;
+ Settings& s=*staging;uint64_t seen=0;unsigned ln=0;
  const char* keys[]={"APN","NTRIP_HOST","NTRIP_PORT","NTRIP_MOUNT","NTRIP_REQUIRE_AUTH",
  "NTRIP_USER","NTRIP_PASSWORD","CATM_RX_PIN","CATM_TX_PIN","CATM_BAUD","LOG_NMEA",
  "influxdb_host","influxdb_database","influxdb_token","influxdb_org","influxdb_measurement",
  "yahoo_api_appid","line_messageAPI_access_token","BLEKEY_NAME","BLEKEY_ADDRESS",
  "WORK_SWITCH_MODE","WORK_SWITCH_PIN","WORK_SWITCH_ACTIVE_LOW","WORK_SWITCH_DEBOUNCE_MS",
- "LED_BAR_ENABLE","LED_BAR_PIN","LED_BAR_BRIGHTNESS","LED_BAR_REVERSE","LED_BAR_TYPE","HEIGHT_MAX_VACC_CM","WEB_AP_ENABLE","WEB_AP_PASSWORD"};
+ "LED_BAR_ENABLE","LED_BAR_PIN","LED_BAR_BRIGHTNESS","LED_BAR_REVERSE","LED_BAR_TYPE","HEIGHT_MAX_VACC_CM","WEB_AP_ENABLE","WEB_AP_PASSWORD","GNSS_FTDI_BAUD","GNSS_FTDI_UART"};
  size_t p=0;
  if(input.compare(0,3,"\xef\xbb\xbf")==0)p=3;
  while(p<input.size()){
@@ -127,10 +129,10 @@ inline Report parse(const std::string& input,Settings& output){
   size_t eq=l.find('=');if(eq==std::string::npos)return {Status::Invalid,ln,"expected key=value"};
   auto k=trim(l.substr(0,eq)),v=trim(l.substr(eq+1));
   constexpr int count=sizeof(keys)/sizeof(keys[0]);
-  static_assert(count<=32,"Configuration seen mask capacity");
+  static_assert(count<=64,"Configuration seen mask capacity");
   int i=0;for(;i<count;i++)if(k==keys[i])break;
   if(i==count)return {Status::Invalid,ln,"unknown key"};
-  uint32_t bit=uint32_t(1)<<i;if(seen&bit)return {Status::Invalid,ln,"duplicate key"};seen|=bit;
+  uint64_t bit=uint64_t(1)<<i;if(seen&bit)return {Status::Invalid,ln,"duplicate key"};seen|=bit;
   int n=0;bool ok=false;
   switch(i){
    case 0:ok=allowed(v,".-_")&&copy(s.APN,v);break;
@@ -168,6 +170,8 @@ inline Report parse(const std::string& input,Settings& output){
     ok=v.empty()||(v.size()>=8&&v.size()<=63);
     for(unsigned char c:v)if(c<32||c>126)ok=false;
     ok=ok&&copy(s.WEB_AP_PASSWORD,v);break;
+   case 32:ok=number(v,0,921600,n)&&ftdi::validBaud(n);if(ok)s.GNSS_FTDI_BAUD=n;break;
+   case 33:ok=number(v,1,2,s.GNSS_FTDI_UART);break;
   }
   if(!ok)return {Status::Invalid,ln,"invalid value"};
  }
