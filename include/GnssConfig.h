@@ -14,14 +14,17 @@ constexpr Key keys[]={
  {0x30210001,2,"Measurement ms"},{0x30210002,2,"NAV ratio"},
  {0x20910009,1,"NAV-PVT USB"},{0x20910036,1,"HPPOSLLH USB"},
  {0x209100bd,1,"GGA USB"},{0x209100c7,1,"GSV USB"},
- {0x10770004,1,"RTCM3 USB IN"},{0x10780001,1,"UBX USB OUT"},{0x10780002,1,"NMEA USB OUT"}
+ {0x10770004,1,"RTCM3 USB IN"},{0x10780001,1,"UBX USB OUT"},{0x10780002,1,"NMEA USB OUT"},
+ {0x10740002,1,"NMEA UART1 OUT"},{0x209100bb,1,"GGA UART1"},{0x209100ac,1,"RMC UART1"},
+ {0x10760002,1,"NMEA UART2 OUT"},{0x209100bc,1,"GGA UART2"},{0x209100ad,1,"RMC UART2"}
 };
 constexpr size_t Count=sizeof(keys)/sizeof(keys[0]);
 struct Values {uint16_t v[Count]{};bool operator==(const Values& b)const{for(size_t i=0;i<Count;i++)if(v[i]!=b.v[i])return false;return true;}};
-inline Values preset(unsigned hz){Values x{};x.v[0]=hz==10?100:200;x.v[1]=1;x.v[2]=x.v[3]=x.v[4]=1;x.v[5]=hz==10?10:5;x.v[6]=x.v[7]=x.v[8]=1;return x;}
+inline Values preset(unsigned hz){Values x{};x.v[0]=hz==10?100:200;x.v[1]=1;x.v[2]=x.v[3]=x.v[4]=1;x.v[5]=hz==10?10:5;for(size_t i=6;i<Count;i++)x.v[i]=1;return x;}
 inline void put32(uint8_t* p,uint32_t v){for(unsigned i=0;i<4;i++)p[i]=uint8_t(v>>(i*8));}
 inline uint32_t get32(const uint8_t* p){return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24);}
-struct Frame {uint8_t bytes[96]{};size_t n=0;};
+struct Frame {uint8_t bytes[4+6*Count+8]{};size_t n=0;};
+static_assert(Count<32,"Configuration decode mask must fit uint32_t");
 inline Frame frame(uint8_t cls,uint8_t id,const uint8_t* p,size_t n){
  Frame f;if(n>sizeof(f.bytes)-8)return f;f.bytes[0]=0xb5;f.bytes[1]=0x62;f.bytes[2]=cls;f.bytes[3]=id;f.bytes[4]=uint8_t(n);f.bytes[5]=uint8_t(n>>8);
  if(n)memcpy(f.bytes+6,p,n);uint8_t a=0,b=0;for(size_t i=2;i<n+6;i++){a+=f.bytes[i];b+=a;}f.bytes[n+6]=a;f.bytes[n+7]=b;f.n=n+8;return f;

@@ -1,4 +1,9 @@
-# Tab5 X20P / F9P RTK Dashboard v0.8.19-dev (native USB only)
+# Tab5 X20P / F9P RTK Dashboard v0.8.20-dev (native USB only)
+
+## v0.8.20-dev: UART1 / UART2 NMEA出力
+- GNSS CONFIGにUART1/2のNMEA出力許可、GGA、RMCの6項目を追加。USB経由で設定・読み戻し。5/10HzのAPPLY RAMで両ポートのNMEA出力を有効にし、GGA/RMCを各測位周期に1回出力する。
+- UARTのボーレート・入力プロトコル・他のメッセージ設定は変更しない。ポート自体が有効であること、通信速度が出力量に足りることを確認する（5Hz推奨）。既存のNMEA/UBX/RTCM出力が多い場合は特に注意。
+- 既存のRTK FIX後のBBR/Flash保存、ACK・全15項目読み戻しによる検証、FTDI非対応は維持。Tab5の接続先はネイティブUSBのまま。
 
 ## v0.8.19-dev: FTDI対応の取り消し
 - v0.8.17-devのネイティブUSB接続へ戻す。USB 1546:01AB / 1546:01A9のみ。FTDI 0403:6015、UART1/2向け設定およびボーレート探索を削除。
