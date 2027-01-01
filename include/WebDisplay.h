@@ -18,6 +18,8 @@
 namespace webdisplay {
 struct Shared {
  char json[4096]{};
+ // Escaped field names live in PSRAM with the snapshot, not on loopTask.
+ char field[768]{},heightField[768]{};
  Raster work{},height{};
  uint32_t stamp=0;
  bool published=false;
@@ -99,8 +101,9 @@ static void publish(uint32_t now){
   heightRaster(snap->height,h,heightpopup::range,v.fix,v.pos);
   hstats=h.stats();haveMaps=true;lastMaps=now;
  }
- char field[768],heightField[768],clock[24],etaText[24],duration[24];
- escape(field,sizeof(field),w.ready?w.lot:"");escape(heightField,sizeof(heightField),h.ready?h.lot:"");
+ char clock[24],etaText[24],duration[24];
+ escape(snap->field,sizeof(snap->field),w.ready?w.lot:"");
+ escape(snap->heightField,sizeof(snap->heightField),h.ready?h.lot:"");
  jstclock::display(clock,sizeof(clock),false);
  auto eta=coverpopup::eta.estimate(now,w.ready&&!w.needsField,coverpopup::session,v.fix,w.fieldArea(),w.area());
  worketa::duration(duration,sizeof(duration),eta);
@@ -130,7 +133,7 @@ static void publish(uint32_t now){
   "\"left\":%.3f,\"eta\":\"%s\",\"remaining\":\"%s\",\"rate\":%s,"
   "\"high\":%s,\"low\":%s,\"diff\":%s,\"measured\":%u,\"cells\":%u,\"range\":%d}",
   v.fix?"FIX":v.usable?"FLOAT":"NO FIX",clock,error,speed,hacc,vacc,lane,pass,passes,gnav::lineAB.widthCm/100.0,
-  field,heightField,ws,hs,w.percent(),w.area()/100.0,w.fieldArea()/100.0,w.overlapArea()/100.0,
+  snap->field,snap->heightField,ws,hs,w.percent(),w.area()/100.0,w.fieldArea()/100.0,w.overlapArea()/100.0,
   eta.remaining/100.0,etaText,duration,rate,high,low,diff,hstats.measured,hstats.total,heightpopup::range);
  snap->published=len>0&&size_t(len)<sizeof(snap->json);snap->stamp=now;
  xSemaphoreGive(lock);

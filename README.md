@@ -1,4 +1,9 @@
-# Tab5 X20P RTK Dashboard v0.8.13-dev (WiFi dependency fix)
+# Tab5 X20P RTK Dashboard v0.8.14-dev (loopTask stack fix)
+
+## v0.8.14-dev: SHP選択時のloopTaskスタック不足対策
+- Arduino loopTaskのスタックを8KiBから24KiBへ拡張（内部RAM +16KiB）。SHPの読み取りタスクは変更なし。
+- Web表示用の圃場名エスケープバッファ計1536バイトを既存PSRAMスナップショットへ移動。
+- 起動時とMEM診断の周期で `[STACK] loopTask` の最低空き容量を出力。SHP選択後に実機で余裕を確認する。
 
 ## v0.8.13-dev: WiFiのNetwork.h依存関係
 - Arduino-ESP32 3.xの既知のLDF問題を回避するため `lib_ldf_mode = deep` に変更し、同梱の `Network.h` をWiFiより前に明示include。ツールチェーンのバージョンを維持。
