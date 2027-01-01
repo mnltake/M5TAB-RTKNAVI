@@ -25,7 +25,10 @@ static CellCache cache[33];
 static void clearCache(){for(auto &c:cache)c.valid=false;}
 template<class Surface>
 static void label(Surface& d,int x,int y,const char*s,int size,uint16_t fg=DASH_TEXT){
-  d.setTextSize(size);d.setTextColor(fg);d.setCursor(x,y);d.print(s);
+  bool japanese=false;for(const unsigned char*p=(const unsigned char*)s;*p;p++)if(*p>=0x80){japanese=true;break;}
+  d.setTextColor(fg);d.setCursor(x,y);
+  if(japanese){d.setFont(&fonts::lgfxJapanGothic_24);d.setTextSize(1);d.print(s);d.setFont(&fonts::Font0);}
+  else{d.setTextSize(size);d.print(s);}
 }
 static void cell(int key,int x,int y,int w,int h,const char*s,int size,uint16_t color=DASH_TEXT,uint16_t bg=DASH_PANEL){
   auto &c=cache[key];if(c.valid&&c.color==color&&!strcmp(c.text,s))return;
@@ -61,7 +64,7 @@ static bool setTheme(bool night){
 static void toggleTheme(){setTheme(!nightMode);}
 static void themeButton(int x,int y,int w){
   M5.Display.fillRoundRect(x,y,w,42,8,DASH_EDGE);
-  label(M5.Display,x+9,y+11,nightMode?"NightMode":"DayMode",2,DASH_TEXT);
+  label(M5.Display,x+9,y+11,nightMode?"夜モード":"昼モード",2,DASH_TEXT);
 }
 static void panel(int x,int y,int w,int h,const char*name){
   M5.Display.fillRoundRect(x,y,w,h,10,DASH_PANEL);
@@ -70,25 +73,25 @@ static void panel(int x,int y,int w,int h,const char*name){
 }
 static void button(bool diag){
   M5.Display.fillRoundRect(1088,8,176,42,8,DASH_EDGE);
-  label(M5.Display,1100,19,diag?"DASHBOARD":"DIAGNOSTICS",2,DASH_TEXT);
+  label(M5.Display,1100,19,diag?"ダッシュボード":"診断",2,DASH_TEXT);
 }
 static void navButton(){
   M5.Display.fillRoundRect(870,8,200,42,8,DASH_EDGE);
-  label(M5.Display,892,19,"GUIDANCE",2,DASH_TEXT);
+  label(M5.Display,892,19,"ガイダンス",2,DASH_TEXT);
 }
-static void configButton(){M5.Display.fillRoundRect(430,8,105,42,8,DASH_EDGE);label(M5.Display,436,20,"GNSS CFG",2,DASH_TEXT);}
+static void configButton(){M5.Display.fillRoundRect(430,8,105,42,8,DASH_EDGE);label(M5.Display,436,20,"GNSS設定",2,DASH_TEXT);}
 static void openScreen(){
   auto&d=M5.Display;clearCache();d.fillScreen(diagnostic?TFT_BLACK:DASH_BG);
-  if(diagnostic){memset(shown,0,sizeof(shown));d.setTextSize(2);label(d,12,20,"GNSS  v0.8.20-dev  DIAGNOSTICS",2,TFT_WHITE);button(true);navButton();themeButton(680,8,176);configButton();return;}
-  label(d,16,18,"GNSS  /  RTK DASHBOARD",3);button(false);navButton();themeButton(680,8,176);configButton();
-  panel(16,65,404,465,"POSITION");
-  panel(432,65,408,465,"SKY VIEW");
-  panel(852,65,412,465,"SIGNAL STRENGTH");
-  panel(16,542,1248,162,"CORRECTION  /  CONNECTION");
-  label(d,30,194,"LATITUDE / LONGITUDE",2,DASH_MUTED);
-  label(d,30,284,"ALTITUDE MSL  /  SPEED",2,DASH_MUTED);
-  label(d,30,361,"H / V ACCURACY (NAV-PVT)",2,DASH_MUTED);
-  label(d,30,441,"FIX RATE / FRESH POSITION TIME",2,DASH_MUTED);
+  if(diagnostic){memset(shown,0,sizeof(shown));d.setTextSize(2);label(d,12,20,"GNSS  v0.8.20-dev  診断",2,TFT_WHITE);button(true);navButton();themeButton(680,8,176);configButton();return;}
+  label(d,16,18,"GNSS  /  RTK 状況",3);button(false);navButton();themeButton(680,8,176);configButton();
+  panel(16,65,404,465,"位置");
+  panel(432,65,408,465,"衛星配置");
+  panel(852,65,412,465,"信号強度");
+  panel(16,542,1248,162,"補正情報  /  接続状態");
+  label(d,30,194,"緯度 / 経度",2,DASH_MUTED);
+  label(d,30,284,"標高 / 速度",2,DASH_MUTED);
+  label(d,30,361,"水平 / 垂直精度 (NAV-PVT)",2,DASH_MUTED);
+  label(d,30,441,"FIX率 / 最新位置の経過時間",2,DASH_MUTED);
   if(!canvasTried){canvasTried=true;plot.setColorDepth(16);plot.setPsram(true);canvasReady=plot.createSprite(384,402)!=nullptr;}
   graphFirst=true;
 }

@@ -56,7 +56,7 @@ static void draw(){
  using namespace dash;
  auto& d=M5.Display;
  d.fillRoundRect(350,112,580,395,12,DASH_PANEL);d.drawRoundRect(350,112,580,395,12,DASH_EDGE);
- label(d,370,128,"SHP  /  SD FIELD SEARCH",2,DASH_CYAN);
+ label(d,370,128,"SHP  /  SD圃場検索",2,DASH_CYAN);
  d.setFont(&fonts::lgfxJapanGothic_24);d.setTextSize(1);
  auto jp=[&](int x,int y,const char* s,uint16_t color){d.setTextColor(color);d.setCursor(x,y);d.print(s);};
  if(result.status==fields::Status::Found){
@@ -78,6 +78,6 @@ static void draw(){
  label(d,374,405,isFixed?"RTK FIX / SHP":"RTK FLOAT / SHP",2,isFixed?DASH_GREEN:DASH_AMBER);
  if(result.status==fields::Status::NoPosition) {d.fillRect(374,405,532,24,DASH_PANEL);}
  d.fillRoundRect(370,444,540,43,7,DASH_EDGE);
- label(d,574,456,"CLOSE",2,DASH_TEXT);
+ label(d,574,456,"閉じる",2,DASH_TEXT);
 }
 }

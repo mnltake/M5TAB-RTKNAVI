@@ -213,15 +213,15 @@ static void draw(bool fixed,abnav::Geo pos,const abnav::Line& ab,workprofile::Se
  auto& d=M5.Display;
  if(dirty){
   d.fillScreen(DASH_BG);
-  label(d,20,18,heightMode?"HEIGHT MAP":"WORK COVERAGE",3,DASH_TEXT);
+  label(d,20,18,heightMode?"高低差マップ":"作業進捗",3,DASH_TEXT);
 
   d.fillRoundRect(650,8,230,54,8,DASH_EDGE);
-  label(d,660,26,heightMode?"[0] WORK MAP":"[0] HEIGHT MAP",2,DASH_TEXT);
+  label(d,660,26,heightMode?"[0] 作業マップ":"[0] 高低差マップ",2,DASH_TEXT);
  }
  // Cross-recording indicator refreshes even when the other map is visible.
  d.fillRect(420,16,225,40,DASH_BG);
- const char* other=heightMode?(grid.recording?"WORK REC":armed?"WORK ARM":"WORK OFF"):
-  (heightpopup::survey.recording?"HEIGHT REC":heightpopup::survey.saving?"HEIGHT SAVE":heightpopup::survey.unsaved?"HEIGHT UNSAVED":"RAM ONLY");
+ const char* other=heightMode?(grid.recording?"作業 記録中":armed?"作業 待機":"作業 停止"):
+  (heightpopup::survey.recording?"高低差 記録中":heightpopup::survey.saving?"高低差 保存中":heightpopup::survey.unsaved?"高低差 未保存":"RAMのみ");
  bool active=heightMode?(grid.recording||armed):(heightpopup::survey.recording||heightpopup::survey.saving);
  label(d,420,24,other,2,active?DASH_GREEN:DASH_MUTED);
  if(heightMode){
@@ -249,27 +249,27 @@ static void draw(bool fixed,abnav::Geo pos,const abnav::Line& ab,workprofile::Se
  snprintf(b,sizeof(b),"OVERLAP %.2f a",grid.overlapArea()/100.0);label(d,900,214,b,2,DASH_RED);
  snprintf(b,sizeof(b),"%.1f %%",grid.percent());label(d,900,238,b,4,DASH_CYAN);
  d.fillRect(900,278,350,14,DASH_EDGE);int w=int(350*grid.percent()/100);if(w>0)d.fillRect(900,278,w,14,DASH_GREEN);
- snprintf(b,sizeof(b),"WIDTH %.2f m / GRID %.2f",ab.widthCm/100.0,grid.cell);label(d,900,298,b,2,DASH_MUTED);
+ snprintf(b,sizeof(b),"作業幅 %.2f m / 格子 %.2f",ab.widthCm/100.0,grid.cell);label(d,900,298,b,2,DASH_MUTED);
  auto estimate=eta.estimate(now,grid.ready&&!grid.needsField,session,fixed,grid.fieldArea(),grid.area());
  using ES=worketa::State;
  char duration[24],finish[24];worketa::duration(duration,sizeof(duration),estimate);
- if(estimate.state==ES::NoField)snprintf(b,sizeof(b),"LEFT -- / --");
- else snprintf(b,sizeof(b),"LEFT %.2f a / %s",estimate.remaining/100.0,duration);
+ if(estimate.state==ES::NoField)snprintf(b,sizeof(b),"残り -- / --");
+ else snprintf(b,sizeof(b),"残り %.2f a / %s",estimate.remaining/100.0,duration);
  label(d,900,324,b,2,DASH_TEXT);
  if(estimate.state==ES::Ready){
   worketa::finish(finish,sizeof(finish),jstclock::synced,static_cast<int64_t>(time(nullptr)),estimate);
   snprintf(b,sizeof(b),"ETA %s / %.1fa/h",finish,estimate.rateAh);
- }else if(estimate.state==ES::TooLong)snprintf(b,sizeof(b),"ETA >24h / %.1fa/h",estimate.rateAh);
- else if(estimate.state==ES::Complete)snprintf(b,sizeof(b),"ETA COMPLETE");
- else if(estimate.state==ES::Learning)snprintf(b,sizeof(b),"ETA --:--  LEARNING");
- else if(estimate.state==ES::Stale)snprintf(b,sizeof(b),"ETA --:--  NO PROGRESS");
- else if(estimate.state==ES::NoFix)snprintf(b,sizeof(b),"ETA --:--  WAIT FIX");
- else snprintf(b,sizeof(b),"ETA --:--");
+ }else if(estimate.state==ES::TooLong)snprintf(b,sizeof(b),"終了予想 >24時間 / %.1fa/h",estimate.rateAh);
+ else if(estimate.state==ES::Complete)snprintf(b,sizeof(b),"終了予想 完了");
+ else if(estimate.state==ES::Learning)snprintf(b,sizeof(b),"終了予想 --:--  学習中");
+ else if(estimate.state==ES::Stale)snprintf(b,sizeof(b),"終了予想 --:--  進捗なし");
+ else if(estimate.state==ES::NoFix)snprintf(b,sizeof(b),"終了予想 --:--  FIX待ち");
+ else snprintf(b,sizeof(b),"終了予想 --:--");
  label(d,900,348,b,2,estimate.state==ES::Ready?DASH_CYAN:estimate.state==ES::Complete?DASH_GREEN:DASH_MUTED);
  bool profileOk=profileOK(s);
- const char* status=grid.needsField?"RESELECT SHP":!grid.ready?"NO FIELD":!profileOk?"CLEAR TO CHANGE WORK":!grid.recording?(gpioMode?(armed?"WAIT IMPLEMENT DOWN":"DISARMED"):"STOPPED"):!fixed?"WAIT RTK FIX":grid.prevValid?"RECORDING":"WAIT MOVEMENT / INSIDE";
+ const char* status=grid.needsField?"SHPを再選択":!grid.ready?"圃場なし":!profileOk?"作業変更前に消去":!grid.recording?(gpioMode?(armed?"作業機下降待ち":"解除中"):"停止中"):!fixed?"RTK FIX待ち":grid.prevValid?"記録中":"移動・圃場内待ち";
  label(d,900,380,status,2,grid.recording&&fixed&&grid.prevValid?DASH_GREEN:DASH_AMBER);
- button(900,420,350,gpioMode?(armed?"[5] DISARM":"[5] ARM"):(grid.recording?"[5] STOP":"[5] START"),armed||grid.recording||(grid.ready&&!grid.needsField&&profileOk));
+ button(900,420,350,gpioMode?(armed?"[5] 解除":"[5] 待機"):(grid.recording?"[5] STOP":"[5] START"),armed||grid.recording||(grid.ready&&!grid.needsField&&profileOk));
  d.fillRect(900,550,350,66,DASH_BG);
  if(gpioMode)label(d,900,555,workInput.active?"SW DOWN / ON":"SW UP / OFF",2,workInput.active?DASH_GREEN:DASH_MUTED);
  if(endDropped){snprintf(b,sizeof(b),"END LOST %u / WAIT %u",endDropped,endCount);label(d,900,582,b,2,DASH_RED);}
@@ -277,8 +277,8 @@ static void draw(bool fixed,abnav::Geo pos,const abnav::Line& ab,workprofile::Se
   snprintf(b,sizeof(b),"END %s (%u)",worklog::statusName(endStatus),endCount);
   label(d,900,582,b,2,endStatus==worklog::Status::Sent?DASH_GREEN:DASH_AMBER);
  }
- button(900,490,350,confirmClear?"[9] CONFIRM CLEAR":"[9] CLEAR MAP");
- button(900,622,350,"[.] RETURN");
+ button(900,490,350,confirmClear?"[9] 消去を確定":"[9] マップ消去");
+ button(900,622,350,"[.] 戻る");
  d.fillRect(20,680,840,25,DASH_BG);
  label(d,20,683,"GRAY:FIELD GREEN:DONE RED:OVERLAP BLUE:PASS CYAN:NOW YELLOW:AB",2,DASH_MUTED);
  dash::cache[32].valid=false;clockBadge(1000,18,240,DASH_BG,DASH_TEXT);

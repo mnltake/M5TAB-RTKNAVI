@@ -51,16 +51,16 @@ static Live live(uint32_t now){
 static const char* reason(hpepoch::Status s){
   using S=hpepoch::Status;
   switch(s){
-    case S::NoPvt:return "WAIT NAV-PVT";
-    case S::NoHp:return "WAIT HPPOSLLH";
+    case S::NoPvt:return "NAV-PVT待ち";
+    case S::NoHp:return "HPPOSLLH待ち";
     case S::Stale:return "GNSS STALE";
     case S::NoFix:return "NOT RTK";
     case S::HpInvalid:return "HP POS INVALID";
-    case S::WaitSync:return "WAIT iTOW MATCH";
+    case S::WaitSync:return "iTOW同期待ち";
     case S::Ready:return "HP RTK FIX";
     case S::ReadyFloat:return "HP RTK FLOAT";
   }
-  return "WAIT GNSS";
+  return "GNSS待ち";
 }
 static bool save(){
   if(!lineAB.hasB)return false;
@@ -78,7 +78,7 @@ static void invalidateMap(){oldMapKey=999999;oldMapLane=999999;meterDirty=true;}
 static void markChanged(){controlsDirty=true;invalidateMap();}
 static void updateDirection(const Live& v){
  if(direction.update(lineAB,v.usable,v.tow,v.speed,v.course,v.headAcc)){
-  markChanged();say(lineAB.reverse?"AUTO: B -> A direction.":"AUTO: A -> B direction.");
+  markChanged();say(lineAB.reverse?"AUTO: B→A方向":"AUTO: A→B方向");
  }
 }
 static void applyWidth(){
@@ -118,12 +118,12 @@ static void action(int index,const Live &v,uint32_t now){
   switch(index){
     case 0:
       if(lineAB.hasA){say("A is already set. Use NEW AB first.");break;}
-      if(!v.fix){say("A rejected: fresh HP + PVT RTK FIX required.");break;}
+      if(!v.fix){say("A登録には新しいHPとPVTのRTK FIXが必要です");break;}
       if(lineAB.setA(v.pos)){direction.reset();say("A registered. Move straight 20-50 m, then SET B.");}
       break;
     case 1:
       if(lineAB.hasB||!lineAB.hasA){say("Set A first; use NEW AB to replace a completed line.");break;}
-      if(!v.fix){say("B rejected: fresh HP + PVT RTK FIX required.");break;}
+      if(!v.fix){say("B登録には新しいHPとPVTのRTK FIXが必要です");break;}
       if(lineAB.setB(v.pos)){direction.reset();say("AB ready. Auto direction uses GNSS course.");}
       else say("B rejected: A-B distance must be 10 m to 5 km.");
       break;
@@ -132,20 +132,20 @@ static void action(int index,const Live &v,uint32_t now){
         confirmNew=true;confirmAt=now;say("Tap NEW AB again to clear RAM line (saved line retained).");break;}
       lineAB.newAB();direction.reset();confirmNew=false;say("New field: stop and SET A.");break;
     case 3:
-      say(save()?"AB and original width saved. Temporary shift / x2 not saved.":"SAVE failed: complete AB first / NVS error.");break;
+      say(save()?"ABと元の作業幅を保存しました":"SAVE失敗：AB登録またはNVSを確認");break;
     case 4:
       if(lineAB.hasA&&(!confirmLoad||now-confirmAt>4000)){
-        confirmLoad=true;confirmAt=now;say("Tap LOAD again to replace current AB.");break;}
+        confirmLoad=true;confirmAt=now;say("現在のABを置換するにはLOADを再度押してください");break;}
       confirmLoad=false;say(load()?"Saved HP AB loaded. Verify field & direction.":"No saved HP AB. Register A/B again.");break;
     case 5:
-      if(lineAB.locked){lineAB.locked=false;say("AUTO: nearest parallel line.");}
-      else if(v.usable&&lineAB.lockAt(v.pos))say("LOCK: selected pass held until AUTO or width change.");
-      else say("LOCK requires a valid AB and fresh RTK.");
+      if(lineAB.locked){lineAB.locked=false;say("AUTO：最寄りの平行線を選択");}
+      else if(v.usable&&lineAB.lockAt(v.pos))say("LOCK：選択中の作業線を固定");
+      else say("LOCKには有効なABと新しいRTK測位が必要です");
       break;
-    case 6:lineAB.changeWidth(-10);say("Work width adjusted. AUTO line selection.");break;
+    case 6:lineAB.changeWidth(-10);say("作業幅を変更・AUTO選択");break;
     case 7:lineAB.changeWidth(-1);say("Work width adjusted.");break;
     case 8:lineAB.changeWidth(1);say("Work width adjusted.");break;
-    case 9:lineAB.changeWidth(10);say("Work width adjusted. AUTO line selection.");break;
+    case 9:lineAB.changeWidth(10);say("作業幅を変更・AUTO選択");break;
     case 10:direction.flip(lineAB);say("DIR: manual flip; auto resumes on next confirmed turn.");break;
     case 11: coverpopup::open();break;
   }
@@ -175,7 +175,7 @@ static void keyAction(int key){
   confirmNew=confirmLoad=false;
   switch(key){
     case 7:
-      if(!v.fix){confirmKeyA=false;say("Aset rejected: fresh RTK FIX required.");break;}
+      if(!v.fix){confirmKeyA=false;say("A登録には新しいRTK FIXが必要です");break;}
       if(lineAB.hasA&&(!confirmKeyA||now-keyAAt>4000)){
         confirmKeyA=true;keyAAt=now;say("Tap Aset again to replace A and clear B.");break;
       }
@@ -185,7 +185,7 @@ static void keyAction(int key){
     case 8:action(1,v,now);return;
     case 9:
       if(v.fix&&lineAB.zeroAt(v.pos))say("Zero: current pass offset zeroed.");
-      else say("Zero rejected: complete AB + fresh RTK FIX required.");
+      else say("ZeroにはAB登録と新しいRTK FIXが必要です");
       break;
     case 4:lineAB.setDouble(false);say("S: original work width.");break;
     case 5:
@@ -303,8 +303,8 @@ static void controls(bool fixed,bool usable){
   drawButton(2,1,"WIDTH +1cm");
   drawButton(3,1,"WIDTH +10cm");
   char dir[24];snprintf(dir,sizeof(dir),"%s %s",direction.mode(),lineAB.reverse?"B -> A":"A -> B");drawButton(4,1,dir);
-  drawButton(5,1,heightpopup::survey.recording?(coverpopup::grid.recording||coverpopup::armed?"MAP (BOTH)":"MAP (HGT)"):
-    coverpopup::grid.recording?"MAP (REC)":coverpopup::armed?"MAP (ARM)":"WORK MAP");
+  drawButton(5,1,heightpopup::survey.recording?(coverpopup::grid.recording||coverpopup::armed?"MAP (両方)":"MAP (高低差)"):
+    coverpopup::grid.recording?"MAP (記録中)":coverpopup::armed?"MAP (待機)":"作業マップ");
 }
 static void drawKeypad(bool usable){
   using namespace dash;
@@ -349,36 +349,36 @@ static void open(){
     panel(16,62,258,230,"");
     M5.Display.setFont(&fonts::lgfxJapanGothic_24);M5.Display.setTextSize(1);
     M5.Display.setTextColor(DASH_MUTED);M5.Display.setCursor(28,67);M5.Display.print(workprofile::operationName(selected.operation));M5.Display.setFont(&fonts::Font0);
-    label(M5.Display,28,152,"SPEED",2,DASH_MUTED);
-    label(M5.Display,28,226,"DIRECTION",2,DASH_MUTED);
+    label(M5.Display,28,152,"速度",2,DASH_MUTED);
+    label(M5.Display,28,226,"進行方向",2,DASH_MUTED);
     panel(1006,62,258,230,"PASS");
     label(M5.Display,1018,152,"GNSS",2,DASH_MUTED);
-    label(M5.Display,1018,226,"H ACCURACY",2,DASH_MUTED);
-    panel(16,310,258,394,"LINE SHIFT (A>B)");
-    label(M5.Display,28,438,"LAST ACTION",2,DASH_MUTED);
+    label(M5.Display,1018,226,"水平精度",2,DASH_MUTED);
+    panel(16,310,258,394,"作業線の移動 (A>B)");
+    label(M5.Display,28,438,"直前の操作",2,DASH_MUTED);
     panel(1006,310,258,328,"KEYPAD");
     M5.Display.fillRoundRect(1006,650,258,54,8,DASH_EDGE);
-    label(M5.Display,1026,668,"TAP TO RETURN",2,DASH_TEXT);
+    label(M5.Display,1026,668,"タップで戻る",2,DASH_TEXT);
     initialized=true;controlsDirty=true;
     return;
   }
 
   M5.Display.fillRoundRect(1088,8,176,42,8,DASH_EDGE);
-  label(M5.Display,1100,19,"DASHBOARD",2,DASH_TEXT);
-  panel(16,65,310,465,"WORK  /  PASS");
-  panel(338,65,604,465,"CROSS TRACK  /  TAP TO EXPAND");
-  panel(954,65,310,465,showDebug?"POSITION":"KEYPAD");
+  label(M5.Display,1100,19,"ダッシュボード",2,DASH_TEXT);
+  panel(16,65,310,465,"作業 / PASS");
+  panel(338,65,604,465,"横偏差 / タップで拡大");
+  panel(954,65,310,465,showDebug?"位置情報":"キー操作");
   auto toggle=touchkeys::debugToggle();
   M5.Display.fillRoundRect(toggle.x,toggle.y,toggle.w,toggle.h,6,DASH_EDGE);
-  label(M5.Display,toggle.x+9,toggle.y+6,showDebug?"KEYPAD":"DEBUG",2,DASH_TEXT);
-  label(M5.Display,28,188,"SPEED",2,DASH_MUTED);
-  label(M5.Display,28,260,"PARALLEL PASSES",2,DASH_MUTED);
+  label(M5.Display,toggle.x+9,toggle.y+6,showDebug?"キー操作":"詳細",2,DASH_TEXT);
+  label(M5.Display,28,188,"速度",2,DASH_MUTED);
+  label(M5.Display,28,260,"平行作業線",2,DASH_MUTED);
   if(showDebug){
-  label(M5.Display,966,102,"CURRENT P",2,DASH_MUTED);
-  label(M5.Display,966,171,"POINT A",2,DASH_MUTED);
-  label(M5.Display,966,240,"POINT B",2,DASH_MUTED);
-  label(M5.Display,966,311,"AB OFFSET (A -> B)",2,DASH_MUTED);
-  label(M5.Display,966,367,"PASS OFFSET (DIR)",2,DASH_MUTED);
+  label(M5.Display,966,102,"現在位置 P",2,DASH_MUTED);
+  label(M5.Display,966,171,"A点",2,DASH_MUTED);
+  label(M5.Display,966,240,"B点",2,DASH_MUTED);
+  label(M5.Display,966,311,"AB線からの偏差",2,DASH_MUTED);
+  label(M5.Display,966,367,"作業線からの偏差",2,DASH_MUTED);
   }
   controlsDirty=true;initialized=true;
 }
@@ -618,7 +618,7 @@ static void draw(){
     cell(4,966,438,285,26,b,2,lineAB.hasB?DASH_GREEN:DASH_MUTED);
     snprintf(b,sizeof(b),"SHIFT %+.1f cm",lineAB.offsetM*100);
     cell(5,966,470,285,27,b,2,DASH_CYAN);
-    cell(6,966,502,285,22,"Rain: WX / -H: SHIFT",2,DASH_MUTED);
+    cell(6,966,502,285,22,"Rain: 天気 / -H: 半幅移動",2,DASH_MUTED);
   }
   renderMap(r);
   if(controlsDirty||oldUsable!=v.usable||oldFixed!=v.fix){controls(v.fix,v.usable);if(!showDebug)drawKeypad(v.fix);controlsDirty=false;oldUsable=v.usable;oldFixed=v.fix;}

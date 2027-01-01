@@ -39,8 +39,8 @@ static void draw(){
  auto jp=[&](int x,int y,const char* s,uint16_t color){d.setTextColor(color);d.setCursor(x,y);d.print(s);};
  jp(30,25,"現在地の降水強度予測  /  60分先まで",DASH_TEXT);
  d.setFont(&fonts::Font0);
- d.fillRoundRect(790,14,220,62,8,DASH_EDGE);label(d,824,32,"REFRESH",3,DASH_TEXT);
- d.fillRoundRect(1030,14,220,62,8,DASH_EDGE);label(d,1082,32,"CLOSE",3,DASH_TEXT);
+ d.fillRoundRect(790,14,220,62,8,DASH_EDGE);label(d,824,32,"更新",3,DASH_TEXT);
+ d.fillRoundRect(1030,14,220,62,8,DASH_EDGE);label(d,1082,32,"閉じる",3,DASH_TEXT);
  char b[100];snprintf(b,sizeof(b),"LAT %.6f  LON %.6f",lat,lon);
  if(result.status!=rain::Status::NoPosition)label(d,30,90,b,2,DASH_MUTED);
  d.fillRoundRect(24,126,1232,494,12,DASH_PANEL);
@@ -69,7 +69,7 @@ static void draw(){
   d.setFont(&fonts::lgfxJapanGothic_24);d.setTextSize(1);jp(60,290,message(result.status),result.status==rain::Status::Pending?DASH_CYAN:DASH_AMBER);d.setFont(&fonts::Font0);
   if(result.http){snprintf(b,sizeof(b),"HTTP %d",result.http);label(d,60,340,b,3,DASH_MUTED);}
  }
- label(d,28,642,"Rain intensity (mm/h), not accumulated rainfall. Times relative to observation.",2,DASH_MUTED);
+ label(d,28,642,"降水強度 (mm/h)・積算雨量ではありません。時刻は観測時刻基準。",2,DASH_MUTED);
  label(d,28,676,"Web Services by Yahoo! JAPAN (https://developer.yahoo.co.jp/sitemap/)",2,DASH_TEXT);
 }
 }

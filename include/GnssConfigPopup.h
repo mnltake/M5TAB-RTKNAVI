@@ -26,13 +26,13 @@ static void draw(){
  if(!show)return;auto& c=gnssConfig;bool fix=gnav::live(millis()).fix;char sig[220];
  snprintf(sig,sizeof(sig),"%s/%s/%u/%u/%u/%u/%u/%u/%u/%u/%u",c.status,c.firmware,unsigned(c.model),unsigned(c.busy()),unsigned(c.readValid),unsigned(c.verified),unsigned(c.saved),unsigned(fix),hz,unsigned(confirmSave),unsigned(workBusy()));
  if(!dirty&&!strcmp(last,sig))return;dirty=false;snprintf(last,sizeof(last),"%s",sig);
- auto& d=M5.Display;d.fillScreen(dash::DASH_BG);dash::label(d,40,22,"GNSS CONFIG",4);
- d.fillRoundRect(1050,15,200,54,8,dash::DASH_EDGE);dash::label(d,1080,34,"CLOSE",2,c.busy()?dash::DASH_MUTED:dash::DASH_TEXT);
+ auto& d=M5.Display;d.fillScreen(dash::DASH_BG);dash::label(d,40,22,"GNSS設定",4);
+ d.fillRoundRect(1050,15,200,54,8,dash::DASH_EDGE);dash::label(d,1080,34,"閉じる",2,c.busy()?dash::DASH_MUTED:dash::DASH_TEXT);
  char b[130];snprintf(b,sizeof(b),"%s   USB PID %04X   FW %s",gnsscfg::modelName(c.model),unsigned(c.pid),c.firmware[0]?c.firmware:"--");dash::label(d,40,92,b,2);
  snprintf(b,sizeof(b),"STATUS: %s   |   %s",c.status,fix?"RTK FIX":"WAIT RTK FIX");dash::label(d,40,130,b,2,c.verified?dash::DASH_GREEN:dash::DASH_AMBER);
  // Two columns: existing USB/rate settings and UART NMEA output.
  dash::label(d,44,187,"USB / RATE",2,dash::DASH_MUTED);
- dash::label(d,660,187,"UART OUTPUT",2,dash::DASH_MUTED);
+ dash::label(d,660,187,"UART出力",2,dash::DASH_MUTED);
  for(int x=44;x<=660;x+=616){dash::label(d,x+305,187,"RAM",2,dash::DASH_MUTED);dash::label(d,x+425,187,"PRESET",2,dash::DASH_MUTED);}
  auto target=gnsscfg::preset(hz);
  for(size_t i=0;i<gnsscfg::Count;i++){
@@ -42,11 +42,11 @@ static void draw(){
   dash::label(d,x+305,y,b,2);
   snprintf(b,sizeof(b),"%u",unsigned(target.v[i]));dash::label(d,x+425,y,b,2,c.readValid&&c.current.v[i]==target.v[i]?dash::DASH_GREEN:dash::DASH_AMBER);
  }
- dash::label(d,660,432,"GGA / RMC: each NAV epoch",2,dash::DASH_MUTED);
- dash::label(d,660,464,"UART baud unchanged",2,dash::DASH_MUTED);
+ dash::label(d,660,432,"GGA / RMC：各NAV周期で出力",2,dash::DASH_MUTED);
+ dash::label(d,660,464,"UART通信速度は変更なし",2,dash::DASH_MUTED);
  bool idle=!c.busy()&&!workBusy();button(40,540,220,"READ",idle&&c.pid);button(280,540,180,hz==5?"[5 Hz]":"5 Hz",idle);button(475,540,180,hz==10?"[10 Hz]":"10 Hz",idle);
  button(670,540,260,"APPLY RAM",idle&&c.identified()&&c.readValid);button(945,540,295,confirmSave?"CONFIRM SAVE":"SAVE BBR+FLASH",idle&&canSave());
- dash::label(d,40,626,"APPLY is temporary. SAVE requires verified RAM + fresh RTK FIX.",2,dash::DASH_MUTED);
- dash::label(d,40,658,"STOP / DISARM work and survey first. 5 Hz recommended; 10 Hz may be unsupported.",2,dash::DASH_MUTED);
+ dash::label(d,40,626,"APPLYは一時設定。SAVEにはRAM確認と新しいRTK FIXが必要です。",2,dash::DASH_MUTED);
+ dash::label(d,40,658,"先に作業・測量をSTOP / DISARMしてください。推奨5 Hz、10 Hzは非対応の場合あり。",2,dash::DASH_MUTED);
 }
 }
