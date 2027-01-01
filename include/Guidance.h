@@ -166,7 +166,7 @@ static void keyAction(int key){
   if(key==2){confirmKeyA=confirmNew=confirmLoad=false;openRain();return;}
   if(key==3){
     if(fieldpopup::show){fieldpopup::close();meterDirty=true;}
-    else {coverpopup::disarm();coverpopup::grid.needsField=true;heightpopup::leave();heightpopup::survey.needsField=true;auto v=live(millis());confirmKeyA=confirmNew=confirmLoad=false;fieldpopup::start(v.usable,v.fix,v.pos.lat,v.pos.lon,selected);}
+    else {coverpopup::disarm();coverpopup::grid.needsField=true;heightpopup::beginFieldSearch();auto v=live(millis());confirmKeyA=confirmNew=confirmLoad=false;fieldpopup::start(v.usable,v.fix,v.pos.lat,v.pos.lon,selected);}
     return;
   }
   if(key!=7)confirmKeyA=false;
@@ -303,7 +303,8 @@ static void controls(bool fixed,bool usable){
   drawButton(2,1,"WIDTH +1cm");
   drawButton(3,1,"WIDTH +10cm");
   char dir[24];snprintf(dir,sizeof(dir),"%s %s",direction.mode(),lineAB.reverse?"B -> A":"A -> B");drawButton(4,1,dir);
-  drawButton(5,1,coverpopup::grid.recording?"MAP (REC)":coverpopup::armed?"MAP (ARM)":"WORK MAP");
+  drawButton(5,1,heightpopup::survey.recording?(coverpopup::grid.recording||coverpopup::armed?"MAP (BOTH)":"MAP (HGT)"):
+    coverpopup::grid.recording?"MAP (REC)":coverpopup::armed?"MAP (ARM)":"WORK MAP");
 }
 static void drawKeypad(bool usable){
   using namespace dash;
@@ -498,6 +499,7 @@ static void draw(){
     const auto& f=fieldpopup::result;
     coverpopup::grid.load(f);
     heightpopup::select(f);
+    controlsDirty=true;
     if(f.status==fields::Status::Found&&f.matches==1&&f.abValid){
       abnav::Line candidate=lineAB;
       if(candidate.setA({f.alat,f.alon})&&candidate.setB({f.blat,f.blon})){

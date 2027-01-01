@@ -7,6 +7,18 @@ static uint32_t token=0,clearAt=0;
 static bool confirmClear=false;
 static heightmap::SaveStatus status=heightmap::SaveStatus::Idle;
 static double vacc=NAN;
+// A confirmed new field waits here while the old survey is saved by the SD task.
+static fields::Result pendingField;
+static bool pending=false;
+static void applyPending(){
+ if(!pending||survey.saving)return;
+ if(survey.unsaved&&!survey.same(pendingField))return;
+ if(survey.select(pendingField)&&!survey.measured)status=heightmap::SaveStatus::Idle;
+ pending=false;
+}
+static void beginFieldSearch(){
+ survey.stop();survey.needsField=true;pending=false;confirmClear=false;
+}
 static bool save(){
  survey.stop();
  if(survey.saving||!survey.unsaved||!survey.measured)return false;
@@ -22,22 +34,31 @@ static bool poll(){
  if(!sdfields::pollHeight(r)||r.token!=token)return false;
  survey.saving=false;status=r.status;
  if(status==heightmap::SaveStatus::Saved)survey.unsaved=false;
+ applyPending();
  return true;
 }
 static void select(const fields::Result& f){
+ survey.stop();survey.needsField=true;pending=false;
+ if(f.status!=fields::Status::Found||f.matches!=1)return;
+ if(survey.saving||(survey.unsaved&&!survey.same(f))){
+  pendingField=f;pending=true;
+  if(!survey.saving)save();
+  return;
+ }
  if(survey.select(f)&&!survey.measured)status=heightmap::SaveStatus::Idle;
 }
-static void leave(){if(survey.recording)save();confirmClear=false;}
-static void touch(int x,int y,bool working,uint32_t now){
+// Visibility is independent of acquisition; only STOP, CLEAR or field change stops it.
+static void leave(){confirmClear=false;}
+static void touch(int x,int y,uint32_t now){
  if(x<900||x>=1260)return;
  if(y>=350&&y<406){range=range==5?10:range==10?20:range==20?50:5;confirmClear=false;}
  else if(y>=420&&y<476){
   if(survey.recording)save();
-  else if(!working&&survey.start())status=heightmap::SaveStatus::Idle;
+  else if(survey.start())status=heightmap::SaveStatus::Idle;
   confirmClear=false;
- }else if(y>=490&&y<546){save();confirmClear=false;}
+ }else if(y>=490&&y<546&&!survey.recording){save();confirmClear=false;}
  else if(y>=558&&y<614&&!survey.saving){
-  if(confirmClear&&now-clearAt<=4000){survey.clear();status=heightmap::SaveStatus::Idle;confirmClear=false;}
+  if(confirmClear&&now-clearAt<=4000){survey.clear();status=heightmap::SaveStatus::Idle;confirmClear=false;applyPending();}
   else{confirmClear=true;clearAt=now;}
  }
 }
@@ -76,7 +97,7 @@ static void button(int y,const char* s,bool active=true){
  auto& d=M5.Display;d.fillRoundRect(900,y,350,56,8,active?dash::DASH_EDGE:dash::DASH_PANEL);
  dash::label(d,915,y+18,s,3,active?dash::DASH_TEXT:dash::DASH_MUTED);
 }
-static void draw(M5Canvas& canvas,bool sprite,bool fixed,abnav::Geo pos,bool working,uint32_t now){
+static void draw(M5Canvas& canvas,bool sprite,bool fixed,abnav::Geo pos,uint32_t now){
  using namespace dash;
  auto& d=M5.Display;auto& g=survey;
  if(confirmClear&&now-clearAt>4000)confirmClear=false;
@@ -97,11 +118,11 @@ static void draw(M5Canvas& canvas,bool sprite,bool fixed,abnav::Geo pos,bool wor
  snprintf(b,sizeof(b),"CELLS %u/%u  %.1f%%",s.measured,s.total,s.total?100.0*s.measured/s.total:0);label(d,900,255,b,2,DASH_TEXT);
  if(std::isfinite(vacc))snprintf(b,sizeof(b),"vAcc %.1f / %d cm",vacc*100,maxVAccCm);else snprintf(b,sizeof(b),"vAcc -- / %d cm",maxVAccCm);
  label(d,900,280,b,2,DASH_MUTED);
- const char* st=g.saving?"SAVING CSV":g.recording?(!fixed?"WAIT RTK FIX":!std::isfinite(vacc)||vacc*100>maxVAccCm?"WAIT VERTICAL ACC":"SURVEYING"):g.needsField?"RESELECT SHP":working?"DISARM WORK FIRST":status==heightmap::SaveStatus::Failed?"SAVE FAILED - RETRY":status==heightmap::SaveStatus::Busy?"SD BUSY - RETRY":g.unsaved?"UNSAVED":status==heightmap::SaveStatus::Saved?"CSV SAVED":g.ready?"READY":"NO FIELD";
+ const char* st=g.saving?"SAVING CSV":g.recording?(!fixed?"WAIT RTK FIX":!std::isfinite(vacc)||vacc<=0||vacc*100>maxVAccCm?"WAIT VERTICAL ACC":"SURVEYING"):status==heightmap::SaveStatus::Failed?"SAVE FAILED - RETRY":status==heightmap::SaveStatus::Busy?"SD BUSY - RETRY":pending?"SAVE OLD FIELD FIRST":g.needsField?"RESELECT SHP":g.unsaved?"UNSAVED":status==heightmap::SaveStatus::Saved?"CSV SAVED":g.ready?"READY":"NO FIELD";
  label(d,900,308,st,2,g.recording?DASH_CYAN:status==heightmap::SaveStatus::Saved?DASH_GREEN:DASH_AMBER);
  snprintf(b,sizeof(b),"SCALE +/- %d cm",range);button(350,b);
- button(420,g.recording?"STOP + SAVE":"START SURVEY",g.recording||(g.ready&&!g.needsField&&!g.saving&&!working));
- button(490,"SAVE CSV",g.unsaved&&!g.saving);
+ button(420,g.recording?"STOP + SAVE":"START SURVEY",g.recording||(g.ready&&!g.needsField&&!g.saving));
+ button(490,"SAVE CSV",g.unsaved&&!g.saving&&!g.recording);
  button(558,confirmClear?"CONFIRM CLEAR":"CLEAR HEIGHT",g.ready&&!g.saving);
  button(622,"RETURN");
  d.fillRect(20,680,840,28,DASH_BG);

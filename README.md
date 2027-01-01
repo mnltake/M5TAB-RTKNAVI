@@ -1,10 +1,17 @@
-# Tab5 X20P RTK Dashboard v0.8.6-dev (Height map)
+# Tab5 X20P RTK Dashboard v0.8.7-dev (Concurrent maps)
+
+## v0.8.7-dev: WORK MAP / HEIGHT MAP 同時記録
+- WORK MAP の START / ARM と HEIGHT MAP の START SURVEY は独立。WorkSwitch OFFや旋回中も標高測量は継続。
+- MAP切替、RETURN、物理キー「.」でガイダンス等へ戻っても記録継続。画面上部に別マップの記録状態を表示。
+- HEIGHT MAP は STOP + SAVE で停止・CSV保存。SAVE CSV は停止中の再試行用（測量中は無効）。CLEAR HEIGHT は高さだけを消去。
+- SHP再検索開始時は既存仕様どおり作業を解除し、高低差測量も停止。異なる圃場が確定したら旧圃場の未保存データを自動保存し、成功後に新圃場を読み込む。失敗時は旧データを保持し、SAVE CSVで再試行。再検索結果が無効なら旧データを保持し再選択を待つ。
+- 同一圃場の再選択は計測値を維持。新圃場ではSTART SURVEYを押し直す。保存完了前に電源を切らない。
 
 ## v0.8.6-dev: HEIGHT MAP (圃場高低差)
-- SHPで圃場選択 → `.` / WORK MAP → 上部 HEIGHT MAP → START SURVEY。作業記録を停止/DISARMしてから開始。
+- SHPで圃場選択 → `.` / WORK MAP → 上部 HEIGHT MAP → START SURVEY。v0.8.7以降は作業記録と同時に測量可能。
 - NAV-HPPOSLLHのMSL標高を同期済みRTK FIXの測位（5Hz）から採用。垂直精度推定値 vAcc は既定5cm以下（SD config.ini: `HEIGHT_MAX_VACC_CM=5`、1～30cm）。
 - 最初の有効測点を基準0cmとし、1mメッシュに標高を平均集計。圃場ポリゴン内のみ。低い地点は青、高い地点は赤、未計測は灰。色範囲±5/10/20/50cmをタップで切替。最高、最低、差、計測セル数を表示。
-- STOP + SAVE、または測量画面を閉じるとSDの `/HEIGHT/height_<field_id>_<time>_<seq>.csv` へ保存。SAVE CSVで失敗時に再試行、CLEAR HEIGHTは2回タップで消去。SHPと同じSD専用タスクで一時ファイルへ書いてからリネーム。測量中の新規SHP選択時は未保存データを破棄しない。
+- STOP + SAVEでSDの `/HEIGHT/height_<field_id>_<time>_<seq>.csv` へ保存。SAVE CSVで失敗時に再試行、CLEAR HEIGHTは2回タップで消去。SHPと同じSD専用タスクで一時ファイルへ書いてからリネーム。測量中の新規SHP選択時は未保存データを破棄しない。
 - CSVは測定済みセルの中心WGS84緯度経度、相対標高cm、平均MSL標高、サンプル数、基準標高等。QGISでEPSG:4326の点として読み込み可能。
 - 最大384×384の1mメッシュ。アンテナ高・傾斜補正、補間、保存済みマップの読み戻しは未実装。地表高ではなくアンテナの相対高さであり、測量時の装着高さを一定にすること。RAM表示は再起動で消えるがCSVはSDに残る。
 

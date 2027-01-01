@@ -15,9 +15,9 @@ namespace worklog {struct Reply{uint32_t token;Status status;}; int64_t nowMs(){
 }
 namespace fonts {static int lgfxJapanGothic_24,Font0;}
 namespace sdfields {
- static uint32_t htoken=0;static bool hready=false;
- bool requestHeight(uint32_t token,int64_t,const heightmap::Survey* h){assert(h->saving);htoken=token;hready=true;return true;}
- bool pollHeight(heightmap::SaveReply& r){if(!hready)return false;hready=false;r.token=htoken;r.status=heightmap::SaveStatus::Saved;return true;}
+ static uint32_t htoken=0,hsavedRecord=0;static bool hready=false,hbusy=false,hfail=false;
+ bool requestHeight(uint32_t token,int64_t,const heightmap::Survey* h){assert(h->saving);if(hbusy)return false;htoken=token;hsavedRecord=h->record;hready=true;return true;}
+ bool pollHeight(heightmap::SaveReply& r){if(!hready)return false;hready=false;r.token=htoken;r.status=hfail?heightmap::SaveStatus::Failed:heightmap::SaveStatus::Saved;return true;}
  struct Response {uint32_t token;fields::Result result;worklog::Status logStatus=worklog::Status::Pending;};
  static Response pending{};static bool available=false;static bool abValid=true;static unsigned matches=1;static int8_t outsideSign=-1;static double alat=35.00001;
  static workprofile::Selection selection{};
@@ -333,23 +333,57 @@ int main(){
  draw();assert(worklog::endCalls==2);
  coverpopup::serviceSwitch(true,now+110,gnav::selected);assert(!coverpopup::grid.recording);
  tap(1000,650);
- // Dedicated survey is independent of coverage and saves on STOP.
+ // Work and survey run together, even in the background; switch UP stops only work.
  heightpopup::select(f);assert(heightpopup::survey.ready);
- tap(1160,630);tap(750,25);assert(coverpopup::heightMode);
- tap(1000,450);assert(heightpopup::survey.recording);
- now+=200;fix(35.00002,136.90002);draw();assert(heightpopup::survey.measured==1);
+ coverpopup::grid.clear();
+ tap(1160,630);tap(1000,450);assert(coverpopup::armed);
+ coverpopup::serviceSwitch(true,now+120,gnav::selected);assert(coverpopup::grid.recording);
+ tap(750,25);assert(coverpopup::heightMode);
+ tap(1000,450);assert(heightpopup::survey.recording&&coverpopup::grid.recording);
+ now+=200;fix(35.00002,136.90002,false,3.6);draw();assert(heightpopup::survey.measured==1);
+ tap(750,25);assert(!coverpopup::heightMode&&heightpopup::survey.recording);
+ now+=200;fix(35.000022,136.90002,false,3.6);draw();assert(coverpopup::grid.worked>0);
+ press(K::Map);assert(!coverpopup::show&&heightpopup::survey.recording&&!heightpopup::survey.saving);
  auto hc=coverpopup::grid.worked;
+ coverpopup::serviceSwitch(false,now+1,gnav::selected);assert(!coverpopup::grid.recording&&coverpopup::armed);
  now+=200;fix(35.00005,136.90002,true);draw();assert(heightpopup::survey.measured==1);
  now+=200;fix(35.00005,136.90002);hpEpoch.pair.hp.h=.08;draw();assert(heightpopup::survey.measured==2);
  assert(coverpopup::grid.worked==hc);
- tap(1000,450);assert(heightpopup::survey.saving&&!heightpopup::survey.recording);
- draw();assert(!heightpopup::survey.unsaved&&!heightpopup::survey.saving);
- tap(750,25);assert(!coverpopup::heightMode);tap(1000,650);
+ // STOP survey with work active, without disarming work.
+ coverpopup::serviceSwitch(true,now,gnav::selected);coverpopup::serviceSwitch(true,now+100,gnav::selected);
+ assert(coverpopup::grid.recording);
+ press(K::Map);tap(750,25);assert(coverpopup::heightMode);
+ tap(1000,510);assert(heightpopup::survey.recording&&!heightpopup::survey.saving);
+ tap(1000,450);assert(heightpopup::survey.saving&&!heightpopup::survey.recording&&coverpopup::grid.recording);
+ draw();assert(!heightpopup::survey.unsaved&&!heightpopup::survey.saving&&coverpopup::grid.recording);
+ // RETURN keeps survey running, and clearing work does not clear survey.
+ tap(1000,450);tap(1000,650);assert(!coverpopup::show&&heightpopup::survey.recording);
+ now+=200;fix(35.00008,136.90002);draw();assert(heightpopup::survey.measured==3);
+ press(K::Map);tap(750,25);assert(!coverpopup::heightMode);
+ tap(1000,510);tap(1000,510);assert(!coverpopup::armed&&!coverpopup::grid.worked&&heightpopup::survey.measured==3&&heightpopup::survey.recording);
+ // Different field must wait for successful old-field export, preserving it on queue/SD errors.
+ auto next=f;next.record=43;strcpy(next.lot,"NEXT MAP");
+ heightpopup::beginFieldSearch();assert(!heightpopup::survey.recording);
+ sdfields::hbusy=true;heightpopup::select(next);
+ assert(heightpopup::pending&&heightpopup::survey.record==42&&heightpopup::survey.unsaved&&!heightpopup::survey.saving);
+ sdfields::hbusy=false;sdfields::hfail=true;
+ tap(750,25);tap(1000,510);
+ assert(heightpopup::survey.saving&&sdfields::hsavedRecord==42);
+ draw();assert(heightpopup::pending&&!heightpopup::survey.saving&&heightpopup::survey.record==42&&heightpopup::survey.measured==3);
+ sdfields::hfail=false;tap(1000,510);draw();
+ assert(!heightpopup::pending&&!heightpopup::survey.unsaved&&heightpopup::survey.record==43&&heightpopup::survey.measured==0&&!heightpopup::survey.needsField);
+ // Same field selection retains measurements; never starts automatically.
+ tap(1000,450);now+=200;fix(35.00002,136.90002);draw();
+ assert(heightpopup::survey.measured==1);
+ heightpopup::beginFieldSearch();heightpopup::select(next);
+ assert(!heightpopup::survey.recording&&heightpopup::survey.measured==1&&!heightpopup::survey.needsField);
+ tap(1000,450);tap(750,25);tap(1000,650);
+ assert(!coverpopup::show&&heightpopup::survey.recording);
  // New SHP request always disarms, even if the switch is closed.
  coverpopup::toggleRecord(gnav::selected);assert(coverpopup::armed);
- key(3);assert(!coverpopup::armed&&!coverpopup::grid.recording);
+ key(3);assert(!coverpopup::armed&&!coverpopup::grid.recording&&!heightpopup::survey.recording);
  tap(640,465);
- draw();puts("Mock dashboard/guidance: Tab cycle, direct Day/Night, modal preservation, existing controls PASS");
+ draw();puts("Mock dashboard/guidance: Tab cycle, direct Day/Night, modal preservation, existing controls / concurrent maps / field export retry PASS");
 }
 
 

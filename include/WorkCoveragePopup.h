@@ -107,7 +107,7 @@ static void touch(int x,int y,workprofile::Selection s,uint32_t now){
  }
  if(heightMode){
   if(x>=900&&x<1260&&y>=622&&y<678)close();
-  else heightpopup::touch(x,y,armed||grid.recording,now);
+  else heightpopup::touch(x,y,now);
   dirty=true;return;
  }
  if(x<900||x>=1260)return;
@@ -196,12 +196,18 @@ static void draw(bool fixed,abnav::Geo pos,const abnav::Line& ab,workprofile::Se
  if(dirty){
   d.fillScreen(DASH_BG);
   label(d,20,18,heightMode?"HEIGHT MAP":"WORK COVERAGE",3,DASH_TEXT);
-  if(!heightMode)label(d,420,24,"RAM ONLY",2,DASH_MUTED);
+
   d.fillRoundRect(650,8,230,54,8,DASH_EDGE);
   label(d,660,26,heightMode?"WORK MAP":"HEIGHT MAP",3,DASH_TEXT);
  }
+ // Cross-recording indicator refreshes even when the other map is visible.
+ d.fillRect(420,16,225,40,DASH_BG);
+ const char* other=heightMode?(grid.recording?"WORK REC":armed?"WORK ARM":"WORK OFF"):
+  (heightpopup::survey.recording?"HEIGHT REC":heightpopup::survey.saving?"HEIGHT SAVE":heightpopup::survey.unsaved?"HEIGHT UNSAVED":"RAM ONLY");
+ bool active=heightMode?(grid.recording||armed):(heightpopup::survey.recording||heightpopup::survey.saving);
+ label(d,420,24,other,2,active?DASH_GREEN:DASH_MUTED);
  if(heightMode){
-  heightpopup::draw(canvas,sprite,fixed,pos,armed||grid.recording,now);
+  heightpopup::draw(canvas,sprite,fixed,pos,now);
   dash::cache[32].valid=false;clockBadge(1000,18,240,DASH_BG,DASH_TEXT);
   dirty=false;lastDraw=now;return;
  }
